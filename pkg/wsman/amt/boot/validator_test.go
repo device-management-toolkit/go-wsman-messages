@@ -478,7 +478,17 @@ func TestRPEParametersBytes(t *testing.T) {
 		t.Error("encoded buffer should retain a separate credential copy")
 	}
 
+	if cap(buffer) != len(buffer) {
+		t.Errorf("encoded buffer capacity = %d, want %d", cap(buffer), len(buffer))
+	}
+
+	bufferAlias := buffer[:cap(buffer)]
 	clear(buffer)
+
+	if !bytes.Equal(bufferAlias, make([]byte, len(bufferAlias))) {
+		t.Error("encoded buffer was not fully cleared")
+	}
+
 	clear(stringBuffer)
 }
 
@@ -632,6 +642,12 @@ func TestCreateRPETLVBufferInvalidParameters(t *testing.T) {
 		{name: "oversized PSID", param: RPEParameter{Type: RPE_PSID, Value: make([]byte, 65)}, wantParts: []string{"PSID", "65", "64"}},
 		{name: "oversized SSD password", param: RPEParameter{Type: RPE_SSD_MASTER_PASSWORD, Value: make([]byte, 65)}, wantParts: []string{"SSD", "65", "64"}},
 		{name: "oversized OEM value", param: RPEParameter{Type: RPE_OEM_PARAMETER, Value: make([]byte, 501)}, wantParts: []string{"OEM", "501", "500"}},
+		{name: "nil PSID", param: RPEParameter{Type: RPE_PSID}, wantParts: []string{"PSID", "empty"}},
+		{name: "empty PSID", param: RPEParameter{Type: RPE_PSID, Value: []byte{}}, wantParts: []string{"PSID", "empty"}},
+		{name: "nil SSD password", param: RPEParameter{Type: RPE_SSD_MASTER_PASSWORD}, wantParts: []string{"SSD", "empty"}},
+		{name: "empty SSD password", param: RPEParameter{Type: RPE_SSD_MASTER_PASSWORD, Value: []byte{}}, wantParts: []string{"SSD", "empty"}},
+		{name: "nil OEM value", param: RPEParameter{Type: RPE_OEM_PARAMETER}, wantParts: []string{"OEM", "empty"}},
+		{name: "empty OEM value", param: RPEParameter{Type: RPE_OEM_PARAMETER, Value: []byte{}}, wantParts: []string{"OEM", "empty"}},
 	}
 
 	for _, tt := range tests {

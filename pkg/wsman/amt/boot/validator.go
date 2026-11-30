@@ -187,10 +187,11 @@ func CreateTLVBuffer(parameters []TLVParameter) ([]byte, error) {
 
 // CreateRPETLVBuffer creates a Remote Platform Erase TLV buffer.
 // Exactly one RPE_DEVICE_BITMASK is required, containing four bytes.
-// Each parameter type may appear at most once.
+// Each parameter type may appear at most once. PSID, SSD password, and OEM
+// parameters must be nonempty when present.
 func CreateRPETLVBuffer(parameters []RPEParameter) ([]byte, error) {
-	buffer := []byte{}
 	seen := make(map[ParameterType]bool, len(parameters))
+	size := 0
 
 	for _, param := range parameters {
 		if _, ok := RPEMaxSizes[param.Type]; !ok {
@@ -212,14 +213,26 @@ func CreateRPETLVBuffer(parameters []RPEParameter) ([]byte, error) {
 			return nil, fmt.Errorf("expected 4 bytes for RPE device bitmask, got %d", len(param.Value))
 		}
 
-		buffer = binary.LittleEndian.AppendUint16(buffer, intelVendorID)
-		buffer = binary.LittleEndian.AppendUint16(buffer, uint16(param.Type))
-		buffer = binary.LittleEndian.AppendUint32(buffer, uint32(len(param.Value)))
-		buffer = append(buffer, param.Value...)
+		if (param.Type == RPE_PSID || param.Type == RPE_SSD_MASTER_PASSWORD || param.Type == RPE_OEM_PARAMETER) && len(param.Value) == 0 {
+			return nil, fmt.Errorf("parameter %s must not be empty", rpeParameterName(param.Type))
+		}
+
+		size += 8 + len(param.Value)
 	}
 
 	if !seen[RPE_DEVICE_BITMASK] {
 		return nil, fmt.Errorf("missing required RPE device bitmask")
+	}
+
+	buffer := make([]byte, size)
+	offset := 0
+
+	for _, param := range parameters {
+		binary.LittleEndian.PutUint16(buffer[offset:], intelVendorID)
+		binary.LittleEndian.PutUint16(buffer[offset+2:], uint16(param.Type))
+		binary.LittleEndian.PutUint32(buffer[offset+4:], uint32(len(param.Value)))
+		copy(buffer[offset+8:], param.Value)
+		offset += 8 + len(param.Value)
 	}
 
 	return buffer, nil
