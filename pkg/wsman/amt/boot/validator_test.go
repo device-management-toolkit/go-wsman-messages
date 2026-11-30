@@ -439,6 +439,7 @@ func TestRPEParametersBytes(t *testing.T) {
 	psid := []byte("psid")
 	password := []byte("password")
 	oem := []byte("oem")
+
 	parameters, err := BuildRPEParametersBytes(1, map[ParameterType][]byte{
 		RPE_PSID: psid, RPE_SSD_MASTER_PASSWORD: password, RPE_OEM_PARAMETER: oem,
 	})
@@ -466,6 +467,7 @@ func TestRPEParametersBytes(t *testing.T) {
 	clear(psid)
 	clear(password)
 	clear(oem)
+
 	for _, parameter := range parameters[1:] {
 		if !bytes.Equal(parameter.Value, make([]byte, len(parameter.Value))) {
 			t.Errorf("credential type %d was not cleared", parameter.Type)
@@ -475,18 +477,21 @@ func TestRPEParametersBytes(t *testing.T) {
 	if !bytes.Contains(buffer, []byte("password")) {
 		t.Error("encoded buffer should retain a separate credential copy")
 	}
+
 	clear(buffer)
 	clear(stringBuffer)
 }
 
 func TestNewRPEParametersBytes(t *testing.T) {
 	password := []byte("password")
+
 	parameters, err := NewRPEParametersBytes(1, nil, password)
 	if err != nil || len(parameters) != 2 || parameters[1].Type != RPE_SSD_MASTER_PASSWORD {
 		t.Fatalf("NewRPEParametersBytes() = %v, %v", parameters, err)
 	}
 
 	clear(password)
+
 	if !bytes.Equal(parameters[1].Value, make([]byte, len(password))) {
 		t.Error("password parameter was not cleared")
 	}
@@ -520,6 +525,7 @@ func TestBuildRPEParametersBytesInvalid(t *testing.T) {
 
 func TestCreateRPETLVBufferAllowsZeroBitmask(t *testing.T) {
 	parameters := []RPEParameter{{Type: RPE_DEVICE_BITMASK, Value: []byte{0, 0, 0, 0}}}
+
 	buffer, err := CreateRPETLVBuffer(parameters)
 	if err != nil {
 		t.Fatalf("CreateRPETLVBuffer() error = %v", err)
