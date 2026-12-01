@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"testing"
 )
 
@@ -122,10 +123,29 @@ func TestNewWsman_PostReachesIPv6Server(t *testing.T) {
 	}
 }
 
-func TestClient_GetServerCertificate_IPv6WithZone(t *testing.T) {
-	if _, err := net.InterfaceByName("lo"); err != nil {
-		t.Skip("no interface named lo")
+// loopbackZone returns the index of the system's loopback interface as an
+// IPv6 zone. Its name differs per OS ("lo", "lo0", "Loopback Pseudo-Interface 1").
+func loopbackZone(t *testing.T) string {
+	t.Helper()
+
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		t.Skipf("cannot list interfaces: %v", err)
 	}
+
+	for _, ifi := range ifaces {
+		if ifi.Flags&net.FlagLoopback != 0 && ifi.Flags&net.FlagUp != 0 {
+			return strconv.Itoa(ifi.Index)
+		}
+	}
+
+	t.Skip("no loopback interface")
+
+	return ""
+}
+
+func TestClient_GetServerCertificate_IPv6WithZone(t *testing.T) {
+	zone := loopbackZone(t)
 
 	ln, err := net.Listen("tcp", "[::1]:0")
 	if err != nil {
@@ -139,9 +159,9 @@ func TestClient_GetServerCertificate_IPv6WithZone(t *testing.T) {
 
 	defer ts.Close()
 
-	const wantHost = "::1%lo"
+	wantHost := "::1%" + zone
 
-	c := NewWsman(Parameters{Target: "::1%lo", UseTLS: true, SelfSignedAllowed: true})
+	c := NewWsman(Parameters{Target: wantHost, UseTLS: true, SelfSignedAllowed: true})
 
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
 
