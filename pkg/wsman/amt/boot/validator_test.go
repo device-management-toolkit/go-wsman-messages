@@ -7,6 +7,8 @@ package boot
 
 import (
 	"bytes"
+	"encoding/binary"
+	"strings"
 	"testing"
 )
 
@@ -249,16 +251,527 @@ func TestCreateTLVBuffer(t *testing.T) {
 		t.Fatalf("CreateTLVBuffer() error = %v", err)
 	}
 
-	// Check buffer content
-	// For each parameter, we expect:
-	// - 2 bytes for vendor ID (0x8086)
-	// - 2 bytes for parameter type
-	// - 4 bytes for length
-	// - n bytes for value
+	expected := []byte("\x86\x80\x01\x00\x18\x00\x00\x00https://example.com/boot" +
+		"\x86\x80\x14\x00\x01\x00\x00\x00\x01")
+	if !bytes.Equal(buffer, expected) {
+		t.Errorf("CreateTLVBuffer() = %x, want %x", buffer, expected)
+	}
+}
 
-	// Due to the custom format in CreateTLVBuffer, we need to verify the structure accordingly
-	if len(buffer) == 0 {
-		t.Errorf("CreateTLVBuffer() returned empty buffer")
+func TestNewRPEParameters(t *testing.T) {
+	tests := []struct {
+		name        string
+		bitmask     uint32
+		psid        string
+		password    string
+		expected    []RPEParameter
+		expectError bool
+	}{
+		{
+			name:     "bitmask and credentials",
+			bitmask:  0x12345678,
+			psid:     "psid",
+			password: "password",
+			expected: []RPEParameter{
+				{Type: RPE_DEVICE_BITMASK, Value: []byte{0x78, 0x56, 0x34, 0x12}},
+				{Type: RPE_PSID, Value: []byte("psid")},
+				{Type: RPE_SSD_MASTER_PASSWORD, Value: []byte("password")},
+			},
+		},
+		{
+			name:        "empty credentials and zero bitmask",
+			expectError: true,
+		},
+		{
+			name:    "PSID only",
+			bitmask: 1,
+			psid:    "psid",
+			expected: []RPEParameter{
+				{Type: RPE_DEVICE_BITMASK, Value: []byte{1, 0, 0, 0}},
+				{Type: RPE_PSID, Value: []byte("psid")},
+			},
+		},
+		{
+			name:     "password only",
+			bitmask:  1,
+			password: "password",
+			expected: []RPEParameter{
+				{Type: RPE_DEVICE_BITMASK, Value: []byte{1, 0, 0, 0}},
+				{Type: RPE_SSD_MASTER_PASSWORD, Value: []byte("password")},
+			},
+		},
+		{
+			name:     "maximum length credentials",
+			bitmask:  1,
+			psid:     string(bytes.Repeat([]byte{'p'}, 64)),
+			password: string(bytes.Repeat([]byte{'s'}, 64)),
+			expected: []RPEParameter{
+				{Type: RPE_DEVICE_BITMASK, Value: []byte{1, 0, 0, 0}},
+				{Type: RPE_PSID, Value: bytes.Repeat([]byte{'p'}, 64)},
+				{Type: RPE_SSD_MASTER_PASSWORD, Value: bytes.Repeat([]byte{'s'}, 64)},
+			},
+		},
+		{name: "oversized PSID", bitmask: 1, psid: string(bytes.Repeat([]byte{'p'}, 65)), expectError: true},
+		{name: "oversized password", bitmask: 1, password: string(bytes.Repeat([]byte{'s'}, 65)), expectError: true},
+		{name: "multibyte PSID exceeds byte limit", bitmask: 1, psid: string(bytes.Repeat([]byte("\xc3\xa9"), 33)), expectError: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parameters, err := NewRPEParameters(tt.bitmask, tt.psid, tt.password)
+			if (err != nil) != tt.expectError {
+				t.Fatalf("NewRPEParameters() error = %v, want error %v", err, tt.expectError)
+			}
+
+			if tt.expectError {
+				if parameters != nil {
+					t.Errorf("NewRPEParameters() = %v, want nil", parameters)
+				}
+
+				return
+			}
+
+			if len(parameters) != len(tt.expected) {
+				t.Fatalf("NewRPEParameters() returned %d parameters, want %d", len(parameters), len(tt.expected))
+			}
+
+			for i, parameter := range parameters {
+				expected := tt.expected[i]
+				if parameter.Type != expected.Type || !bytes.Equal(parameter.Value, expected.Value) {
+					t.Errorf("NewRPEParameters()[%d] = %+v, want %+v", i, parameter, expected)
+				}
+			}
+
+			if _, err := CreateRPETLVBuffer(parameters); err != nil {
+				t.Errorf("CreateRPETLVBuffer() error = %v", err)
+			}
+		})
+	}
+}
+
+func TestBuildRPEParameters(t *testing.T) {
+	tests := []struct {
+		name        string
+		bitmask     uint32
+		credentials map[ParameterType]string
+		expected    []RPEParameter
+		expectError bool
+	}{
+		{
+			name:    "bitmask and nonempty credentials",
+			bitmask: 0x12345678,
+			credentials: map[ParameterType]string{
+				RPE_PSID:                "psid",
+				RPE_SSD_MASTER_PASSWORD: "password",
+				RPE_OEM_PARAMETER:       "oem",
+			},
+			expected: []RPEParameter{
+				{Type: RPE_DEVICE_BITMASK, Value: []byte{0x78, 0x56, 0x34, 0x12}},
+				{Type: RPE_PSID, Value: []byte("psid")},
+				{Type: RPE_SSD_MASTER_PASSWORD, Value: []byte("password")},
+				{Type: RPE_OEM_PARAMETER, Value: []byte("oem")},
+			},
+		},
+		{
+			name:    "empty credentials are omitted",
+			bitmask: 1,
+			credentials: map[ParameterType]string{
+				RPE_PSID:           "",
+				OCR_HTTPS_PASSWORD: "",
+			},
+			expected: []RPEParameter{
+				{Type: RPE_DEVICE_BITMASK, Value: []byte{1, 0, 0, 0}},
+			},
+		},
+		{
+			name:        "zero bitmask with credentials",
+			credentials: map[ParameterType]string{RPE_PSID: "psid"},
+			expectError: true,
+		},
+		{
+			name:    "credential exceeds maximum size",
+			bitmask: 1,
+			credentials: map[ParameterType]string{
+				RPE_SSD_MASTER_PASSWORD: string(bytes.Repeat([]byte{'x'}, RPEMaxSizes[RPE_SSD_MASTER_PASSWORD]+1)),
+			},
+			expectError: true,
+		},
+		{
+			name:    "unsupported credential type",
+			bitmask: 1,
+			credentials: map[ParameterType]string{
+				OCR_HTTPS_PASSWORD: "password",
+			},
+			expectError: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parameters, err := BuildRPEParameters(tt.bitmask, tt.credentials)
+			if (err != nil) != tt.expectError {
+				t.Fatalf("BuildRPEParameters() error = %v, want error %v", err, tt.expectError)
+			}
+
+			if tt.expectError {
+				if parameters != nil {
+					t.Errorf("BuildRPEParameters() = %v, want nil", parameters)
+				}
+
+				return
+			}
+
+			if len(parameters) != len(tt.expected) {
+				t.Fatalf("BuildRPEParameters() returned %d parameters, want %d", len(parameters), len(tt.expected))
+			}
+
+			for i, parameter := range parameters {
+				expected := tt.expected[i]
+				if parameter.Type != expected.Type || !bytes.Equal(parameter.Value, expected.Value) {
+					t.Errorf("BuildRPEParameters()[%d] = %+v, want %+v", i, parameter, expected)
+				}
+			}
+		})
+	}
+}
+
+func TestRPEParametersBytes(t *testing.T) {
+	psid := []byte("psid")
+	password := []byte("password")
+	oem := []byte("oem")
+
+	parameters, err := BuildRPEParametersBytes(1, map[ParameterType][]byte{
+		RPE_PSID: psid, RPE_SSD_MASTER_PASSWORD: password, RPE_OEM_PARAMETER: oem,
+	})
+	if err != nil {
+		t.Fatalf("BuildRPEParametersBytes() error = %v", err)
+	}
+
+	stringParameters, err := BuildRPEParameters(1, map[ParameterType]string{
+		RPE_PSID: "psid", RPE_SSD_MASTER_PASSWORD: "password", RPE_OEM_PARAMETER: "oem",
+	})
+	if err != nil {
+		t.Fatalf("BuildRPEParameters() error = %v", err)
+	}
+
+	buffer, err := CreateRPETLVBuffer(parameters)
+	if err != nil {
+		t.Fatalf("CreateRPETLVBuffer() error = %v", err)
+	}
+
+	stringBuffer, err := CreateRPETLVBuffer(stringParameters)
+	if err != nil || !bytes.Equal(buffer, stringBuffer) {
+		t.Fatalf("byte and string parameter encodings differ: %v", err)
+	}
+
+	clear(psid)
+	clear(password)
+	clear(oem)
+
+	for _, parameter := range parameters[1:] {
+		if !bytes.Equal(parameter.Value, make([]byte, len(parameter.Value))) {
+			t.Errorf("credential type %d was not cleared", parameter.Type)
+		}
+	}
+
+	if !bytes.Contains(buffer, []byte("password")) {
+		t.Error("encoded buffer should retain a separate credential copy")
+	}
+
+	if cap(buffer) != len(buffer) {
+		t.Errorf("encoded buffer capacity = %d, want %d", cap(buffer), len(buffer))
+	}
+
+	bufferAlias := buffer[:cap(buffer)]
+	clear(buffer)
+
+	if !bytes.Equal(bufferAlias, make([]byte, len(bufferAlias))) {
+		t.Error("encoded buffer was not fully cleared")
+	}
+
+	clear(stringBuffer)
+}
+
+func TestNewRPEParametersBytes(t *testing.T) {
+	password := []byte("password")
+
+	parameters, err := NewRPEParametersBytes(1, nil, password)
+	if err != nil || len(parameters) != 2 || parameters[1].Type != RPE_SSD_MASTER_PASSWORD {
+		t.Fatalf("NewRPEParametersBytes() = %v, %v", parameters, err)
+	}
+
+	clear(password)
+
+	if !bytes.Equal(parameters[1].Value, make([]byte, len(password))) {
+		t.Error("password parameter was not cleared")
+	}
+
+	if parameters, err := NewRPEParametersBytes(0, nil, nil); err == nil || parameters != nil {
+		t.Errorf("NewRPEParametersBytes() = %v, %v, want nil and error", parameters, err)
+	}
+}
+
+func TestBuildRPEParametersBytesInvalid(t *testing.T) {
+	tests := []struct {
+		name        string
+		bitmask     uint32
+		credentials map[ParameterType][]byte
+		wantError   string
+	}{
+		{name: "zero bitmask", wantError: "RPE device bitmask must not be zero"},
+		{name: "oversized", bitmask: 1, credentials: map[ParameterType][]byte{RPE_PSID: make([]byte, 65)}, wantError: "exceeds maximum size"},
+		{name: "invalid types", bitmask: 1, credentials: map[ParameterType][]byte{250: {1}, 240: {1}}, wantError: "invalid RPE credential parameter: type 240"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			parameters, err := BuildRPEParametersBytes(test.bitmask, test.credentials)
+			if err == nil || !strings.Contains(err.Error(), test.wantError) || parameters != nil {
+				t.Errorf("BuildRPEParametersBytes() = %v, %v, want nil and error containing %q", parameters, err, test.wantError)
+			}
+		})
+	}
+}
+
+func TestCreateRPETLVBufferAllowsZeroBitmask(t *testing.T) {
+	parameters := []RPEParameter{{Type: RPE_DEVICE_BITMASK, Value: []byte{0, 0, 0, 0}}}
+
+	buffer, err := CreateRPETLVBuffer(parameters)
+	if err != nil {
+		t.Fatalf("CreateRPETLVBuffer() error = %v", err)
+	}
+
+	expected := []byte{0x86, 0x80, byte(RPE_DEVICE_BITMASK), 0, 4, 0, 0, 0, 0, 0, 0, 0}
+	if !bytes.Equal(buffer, expected) {
+		t.Errorf("CreateRPETLVBuffer() = %x, want %x", buffer, expected)
+	}
+}
+
+func TestBuildRPEParametersRejectsUnsupportedTypeBeforeSize(t *testing.T) {
+	credentials := map[ParameterType]string{
+		OCR_HTTPS_PASSWORD:      "unsupported",
+		RPE_PSID:                string(bytes.Repeat([]byte{'x'}, 65)),
+		RPE_SSD_MASTER_PASSWORD: string(bytes.Repeat([]byte{'x'}, 65)),
+		RPE_OEM_PARAMETER:       string(bytes.Repeat([]byte{'x'}, 501)),
+	}
+
+	parameters, err := BuildRPEParameters(1, credentials)
+	if err == nil || !strings.Contains(err.Error(), "invalid") || !strings.Contains(err.Error(), "41") {
+		t.Errorf("BuildRPEParameters() error = %v, want invalid credential type error", err)
+	}
+
+	if parameters != nil {
+		t.Errorf("BuildRPEParameters() = %v, want nil", parameters)
+	}
+}
+
+func TestBuildRPEParametersRejectsUnsupportedTypesInOrder(t *testing.T) {
+	credentials := map[ParameterType]string{
+		RPE_DEVICE_BITMASK: "",
+		240:                "first",
+		250:                "second",
+	}
+
+	for range 100 {
+		parameters, err := BuildRPEParameters(1, credentials)
+		if err == nil || err.Error() != "invalid RPE credential parameter: type 240" {
+			t.Fatalf("BuildRPEParameters() error = %v, want invalid credential type 240", err)
+		}
+
+		if parameters != nil {
+			t.Fatalf("BuildRPEParameters() = %v, want nil", parameters)
+		}
+	}
+}
+
+func TestBuildRPEParametersRejectsBitmaskCredential(t *testing.T) {
+	parameters, err := BuildRPEParameters(1, map[ParameterType]string{RPE_DEVICE_BITMASK: "invalid"})
+	if err == nil || !strings.Contains(err.Error(), "invalid") || !strings.Contains(err.Error(), "Bit mask") {
+		t.Errorf("BuildRPEParameters() error = %v, want named bitmask error", err)
+	}
+
+	if parameters != nil {
+		t.Errorf("BuildRPEParameters() = %v, want nil", parameters)
+	}
+}
+
+func TestCreateRPETLVBuffer(t *testing.T) {
+	params := []RPEParameter{
+		{Type: RPE_DEVICE_BITMASK, Value: []byte{0x78, 0x56, 0x34, 0x12}},
+		{Type: RPE_SSD_MASTER_PASSWORD, Value: []byte("secret")},
+		{Type: RPE_OEM_PARAMETER, Value: bytes.Repeat([]byte{'x'}, RPEMaxSizes[RPE_OEM_PARAMETER])},
+	}
+
+	buffer, err := CreateRPETLVBuffer(params)
+	if err != nil {
+		t.Fatalf("CreateRPETLVBuffer() error = %v", err)
+	}
+
+	const expectedLength = 12 + 14 + 8 + 500
+	if len(buffer) != expectedLength {
+		t.Fatalf("CreateRPETLVBuffer() buffer length = %d, want %d", len(buffer), expectedLength)
+	}
+
+	expectedPrefix := []byte{
+		0x86, 0x80, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00,
+		0x78, 0x56, 0x34, 0x12,
+		0x86, 0x80, 0x14, 0x00, 0x06, 0x00, 0x00, 0x00,
+		's', 'e', 'c', 'r', 'e', 't',
+	}
+	if !bytes.Equal(buffer[:len(expectedPrefix)], expectedPrefix) {
+		t.Errorf("CreateRPETLVBuffer() bitmask and SSD password entries = %v, want %v",
+			buffer[:len(expectedPrefix)], expectedPrefix)
+	}
+
+	oemLengthOffset := len(expectedPrefix) + 4
+	oemLength := binary.LittleEndian.Uint32(buffer[oemLengthOffset : oemLengthOffset+4])
+
+	if oemLength != uint32(RPEMaxSizes[RPE_OEM_PARAMETER]) {
+		t.Errorf("CreateRPETLVBuffer() OEM parameter length = %d, want %d",
+			oemLength, RPEMaxSizes[RPE_OEM_PARAMETER])
+	}
+}
+
+func TestCreateRPETLVBufferInvalidParameters(t *testing.T) {
+	tests := []struct {
+		name      string
+		param     RPEParameter
+		wantParts []string
+	}{
+		{name: "unknown type", param: RPEParameter{Type: 255, Value: []byte("value")}, wantParts: []string{"invalid", "255"}},
+		{name: "oversized PSID", param: RPEParameter{Type: RPE_PSID, Value: make([]byte, 65)}, wantParts: []string{"PSID", "65", "64"}},
+		{name: "oversized SSD password", param: RPEParameter{Type: RPE_SSD_MASTER_PASSWORD, Value: make([]byte, 65)}, wantParts: []string{"SSD", "65", "64"}},
+		{name: "oversized OEM value", param: RPEParameter{Type: RPE_OEM_PARAMETER, Value: make([]byte, 501)}, wantParts: []string{"OEM", "501", "500"}},
+		{name: "nil PSID", param: RPEParameter{Type: RPE_PSID}, wantParts: []string{"PSID", "empty"}},
+		{name: "empty PSID", param: RPEParameter{Type: RPE_PSID, Value: []byte{}}, wantParts: []string{"PSID", "empty"}},
+		{name: "nil SSD password", param: RPEParameter{Type: RPE_SSD_MASTER_PASSWORD}, wantParts: []string{"SSD", "empty"}},
+		{name: "empty SSD password", param: RPEParameter{Type: RPE_SSD_MASTER_PASSWORD, Value: []byte{}}, wantParts: []string{"SSD", "empty"}},
+		{name: "nil OEM value", param: RPEParameter{Type: RPE_OEM_PARAMETER}, wantParts: []string{"OEM", "empty"}},
+		{name: "empty OEM value", param: RPEParameter{Type: RPE_OEM_PARAMETER, Value: []byte{}}, wantParts: []string{"OEM", "empty"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			buffer, err := CreateRPETLVBuffer([]RPEParameter{
+				{Type: RPE_DEVICE_BITMASK, Value: []byte{1, 0, 0, 0}},
+				tt.param,
+			})
+			if err == nil {
+				t.Error("CreateRPETLVBuffer() expected an error")
+			} else {
+				for _, part := range tt.wantParts {
+					if !strings.Contains(err.Error(), part) {
+						t.Errorf("CreateRPETLVBuffer() error = %v, want it to contain %q", err, part)
+					}
+				}
+			}
+
+			if buffer != nil {
+				t.Errorf("CreateRPETLVBuffer() buffer = %v, want nil", buffer)
+			}
+		})
+	}
+}
+
+func TestCreateRPETLVBufferParameterCardinality(t *testing.T) {
+	bitmask := RPEParameter{Type: RPE_DEVICE_BITMASK, Value: []byte{1, 0, 0, 0}}
+	psid := RPEParameter{Type: RPE_PSID, Value: []byte("psid")}
+	password := RPEParameter{Type: RPE_SSD_MASTER_PASSWORD, Value: []byte("password")}
+	oem := RPEParameter{Type: RPE_OEM_PARAMETER, Value: []byte("oem")}
+	tests := []struct {
+		name       string
+		parameters []RPEParameter
+		wantParts  []string
+	}{
+		{name: "nil", wantParts: []string{"missing", "bitmask"}},
+		{name: "empty", parameters: []RPEParameter{}, wantParts: []string{"missing", "bitmask"}},
+		{name: "missing bitmask", parameters: []RPEParameter{psid, password}, wantParts: []string{"missing", "bitmask"}},
+		{name: "duplicate bitmask", parameters: []RPEParameter{bitmask, psid, bitmask}, wantParts: []string{"duplicate", "Bit mask"}},
+		{name: "duplicate PSID", parameters: []RPEParameter{bitmask, psid, psid}, wantParts: []string{"duplicate", "PSID"}},
+		{name: "duplicate password", parameters: []RPEParameter{bitmask, password, password}, wantParts: []string{"duplicate", "SSD"}},
+		{name: "duplicate OEM", parameters: []RPEParameter{bitmask, oem, oem}, wantParts: []string{"duplicate", "OEM"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			buffer, err := CreateRPETLVBuffer(tt.parameters)
+			if err == nil {
+				t.Error("CreateRPETLVBuffer() expected an error")
+			} else {
+				for _, part := range tt.wantParts {
+					if !strings.Contains(err.Error(), part) {
+						t.Errorf("CreateRPETLVBuffer() error = %v, want it to contain %q", err, part)
+					}
+				}
+			}
+
+			if buffer != nil {
+				t.Errorf("CreateRPETLVBuffer() buffer = %v, want nil", buffer)
+			}
+		})
+	}
+
+	validTests := []struct {
+		name       string
+		parameters []RPEParameter
+		expected   []byte
+	}{
+		{
+			name:       "bitmask only",
+			parameters: []RPEParameter{bitmask},
+			expected:   []byte{0x86, 0x80, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 1, 0, 0, 0},
+		},
+		{
+			name:       "bitmask after credential",
+			parameters: []RPEParameter{psid, bitmask},
+			expected: []byte{
+				0x86, 0x80, 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 'p', 's', 'i', 'd',
+				0x86, 0x80, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 1, 0, 0, 0,
+			},
+		},
+	}
+
+	for _, tt := range validTests {
+		t.Run(tt.name, func(t *testing.T) {
+			buffer, err := CreateRPETLVBuffer(tt.parameters)
+			if err != nil {
+				t.Fatalf("CreateRPETLVBuffer() error = %v", err)
+			}
+
+			if !bytes.Equal(buffer, tt.expected) {
+				t.Errorf("CreateRPETLVBuffer() = %x, want %x", buffer, tt.expected)
+			}
+		})
+	}
+}
+
+func TestCreateRPETLVBufferInvalidBitmaskLength(t *testing.T) {
+	tests := []struct {
+		name  string
+		value []byte
+	}{
+		{name: "nil"},
+		{name: "empty", value: []byte{}},
+		{name: "one byte", value: []byte{1}},
+		{name: "two bytes", value: []byte{1, 2}},
+		{name: "three bytes", value: []byte{1, 2, 3}},
+		{name: "five bytes", value: []byte{1, 2, 3, 4, 5}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			buffer, err := CreateRPETLVBuffer([]RPEParameter{
+				{Type: RPE_PSID, Value: []byte("psid")},
+				{Type: RPE_DEVICE_BITMASK, Value: tt.value},
+			})
+			if err == nil {
+				t.Fatal("CreateRPETLVBuffer() expected an error for invalid bitmask length")
+			}
+
+			if buffer != nil {
+				t.Errorf("CreateRPETLVBuffer() buffer = %v, want nil", buffer)
+			}
+		})
 	}
 }
 
