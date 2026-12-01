@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -25,6 +26,15 @@ const (
 	defaultKeepAlive = 30 * time.Second
 )
 
+// targetHostPort joins a device address and port into a dialable host:port.
+// IPv6 addresses are accepted with or without brackets, including a zone
+// (fe80::1%eth0), and come out bracketed ("[fd00::5]:16993").
+func targetHostPort(target, port string) string {
+	host := strings.TrimSuffix(strings.TrimPrefix(target, "["), "]")
+
+	return net.JoinHostPort(host, port)
+}
+
 func NewWsmanTCP(cp Parameters) *Target {
 	port := RedirectionNonTLSPort
 	if cp.UseTLS {
@@ -32,7 +42,7 @@ func NewWsmanTCP(cp Parameters) *Target {
 	}
 
 	return &Target{
-		endpoint:           cp.Target + ":" + port,
+		endpoint:           targetHostPort(cp.Target, port),
 		username:           cp.Username,
 		password:           cp.Password,
 		useDigest:          cp.UseDigest,
