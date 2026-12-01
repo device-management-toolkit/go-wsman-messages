@@ -232,8 +232,10 @@ func NewWsman(cp Parameters) *Target {
 		protocol = "https"
 	}
 
+	hostPort := targetHostPort(cp.Target, port)
+
 	res := &Target{
-		endpoint:           protocol + "://" + cp.Target + ":" + port + path,
+		endpoint:           (&url.URL{Scheme: protocol, Host: hostPort, Path: path}).String(),
 		username:           cp.Username,
 		password:           cp.Password,
 		useDigest:          cp.UseDigest,
@@ -243,7 +245,7 @@ func NewWsman(cp Parameters) *Target {
 		conn:               cp.Connection,
 		tlsConfig:          cp.TlsConfig,
 		Client:             http.Client{Timeout: max(minTimeout, cp.Timeout)},
-		hostKey:            cp.Target + ":" + port,
+		hostKey:            hostPort,
 	}
 
 	if cp.Transport == nil {
@@ -338,11 +340,12 @@ func (t *Target) GetServerCertificate() (*tls.Certificate, error) {
 		return nil
 	}
 
-	// undo what we did in the constructor to get the endpoint (host and port)
-	nohttps := strings.Replace(t.endpoint, "https://", "", 1)
-	nohttps = strings.Replace(nohttps, "/wsman", "", 1)
+	hostPort, err := endpointHostPort(t.endpoint)
+	if err != nil {
+		return nil, err
+	}
 
-	conn, err := tls.Dial("tcp", nohttps, tlsConfig)
+	conn, err := tls.Dial("tcp", hostPort, tlsConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -354,6 +357,17 @@ func (t *Target) GetServerCertificate() (*tls.Certificate, error) {
 	}
 
 	return capturedCert, nil
+}
+
+// endpointHostPort recovers the dialable host:port from a WSMAN endpoint URL.
+// url.Parse unescapes an IPv6 zone ("%25eth0" -> "%eth0").
+func endpointHostPort(endpoint string) (string, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return "", err
+	}
+
+	return u.Host, nil
 }
 
 // digestAuthHeader builds a Digest Authorization header under lock.
