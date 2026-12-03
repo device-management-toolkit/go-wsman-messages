@@ -23,7 +23,7 @@ func TestJson(t *testing.T) {
 			PullResponse: PullResponse{},
 		},
 	}
-	expectedResult := "{\"XMLName\":{\"Space\":\"\",\"Local\":\"\"},\"GetResponse\":{\"XMLName\":{\"Space\":\"\",\"Local\":\"\"},\"CurrentDefaultRouter\":\"\",\"CurrentPrimaryDNS\":\"\",\"CurrentSecondaryDNS\":\"\",\"DefaultRouter\":\"\",\"ElementName\":\"\",\"IPv6Address\":\"\",\"InstanceID\":\"\",\"InterfaceIDType\":0,\"ManualInterfaceID\":\"\",\"PrimaryDNS\":\"\",\"SecondaryDNS\":\"\"},\"PullResponse\":{\"XMLName\":{\"Space\":\"\",\"Local\":\"\"},\"IPv6PortSettingsItems\":null},\"EnumerateResponse\":{\"EnumerationContext\":\"\"}}"
+	expectedResult := "{\"XMLName\":{\"Space\":\"\",\"Local\":\"\"},\"GetResponse\":{\"XMLName\":{\"Space\":\"\",\"Local\":\"\"},\"CurrentAddressInfo\":null,\"CurrentDefaultRouter\":\"\",\"CurrentPrimaryDNS\":\"\",\"CurrentSecondaryDNS\":\"\",\"DefaultRouter\":\"\",\"ElementName\":\"\",\"IPv6Address\":\"\",\"InstanceID\":\"\",\"InterfaceIDType\":0,\"ManualInterfaceID\":\"\",\"PrimaryDNS\":\"\",\"SecondaryDNS\":\"\"},\"PullResponse\":{\"XMLName\":{\"Space\":\"\",\"Local\":\"\"},\"IPv6PortSettingsItems\":null},\"EnumerateResponse\":{\"EnumerationContext\":\"\"}}"
 	result := response.JSON()
 	assert.Equal(t, expectedResult, result)
 }
@@ -34,7 +34,7 @@ func TestYaml(t *testing.T) {
 			PullResponse: PullResponse{},
 		},
 	}
-	expectedResult := "xmlname:\n    space: \"\"\n    local: \"\"\ngetresponse:\n    xmlname:\n        space: \"\"\n        local: \"\"\n    currentdefaultrouter: \"\"\n    currentprimarydns: \"\"\n    currentsecondarydns: \"\"\n    defaultrouter: \"\"\n    elementname: \"\"\n    ipv6address: \"\"\n    instanceid: \"\"\n    interfaceidtype: 0\n    manualinterfaceid: \"\"\n    primarydns: \"\"\n    secondarydns: \"\"\npullresponse:\n    xmlname:\n        space: \"\"\n        local: \"\"\n    ipv6portsettingsitems: []\nenumerateresponse:\n    enumerationcontext: \"\"\n"
+	expectedResult := "xmlname:\n    space: \"\"\n    local: \"\"\ngetresponse:\n    xmlname:\n        space: \"\"\n        local: \"\"\n    currentaddressinfo: []\n    currentdefaultrouter: \"\"\n    currentprimarydns: \"\"\n    currentsecondarydns: \"\"\n    defaultrouter: \"\"\n    elementname: \"\"\n    ipv6address: \"\"\n    instanceid: \"\"\n    interfaceidtype: 0\n    manualinterfaceid: \"\"\n    primarydns: \"\"\n    secondarydns: \"\"\npullresponse:\n    xmlname:\n        space: \"\"\n        local: \"\"\n    ipv6portsettingsitems: []\nenumerateresponse:\n    enumerationcontext: \"\"\n"
 	result := response.YAML()
 	assert.Equal(t, expectedResult, result)
 }
@@ -70,8 +70,12 @@ func TestPositiveIPS_IPv6PortSettings(t *testing.T) {
 				Body{
 					XMLName: xml.Name{Space: message.XMLBodySpace, Local: "Body"},
 					GetResponse: IPv6PortSettings{
-						XMLName:              xml.Name{Space: fmt.Sprintf("%s%s", message.IPSSchema, IPSIPv6PortSettings), Local: IPSIPv6PortSettings},
-						CurrentDefaultRouter: "::",
+						XMLName: xml.Name{Space: fmt.Sprintf("%s%s", message.IPSSchema, IPSIPv6PortSettings), Local: IPSIPv6PortSettings},
+						CurrentAddressInfo: []string{
+							"FE80::7E0:99FD:734C:8E3A,0,3",
+							"2001:DB8:0:1:7E0:99FD:734C:8E3A,1,3",
+						},
+						CurrentDefaultRouter: "FE80::200:0:200:FF:FE00:1",
 						CurrentPrimaryDNS:    "::",
 						CurrentSecondaryDNS:  "::",
 						DefaultRouter:        "::",

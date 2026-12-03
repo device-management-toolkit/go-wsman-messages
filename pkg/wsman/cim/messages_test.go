@@ -19,6 +19,7 @@ import (
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/computer"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/concrete"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/credential"
+	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/elementsettingdata"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/ethernetport"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/fan"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/kvm"
@@ -94,6 +95,10 @@ func TestNewMessages(t *testing.T) {
 
 	if reflect.DeepEqual(m.CredentialContext, credential.Context{}) {
 		t.Error("Context is not initialized")
+	}
+
+	if reflect.DeepEqual(m.ElementSettingData, elementsettingdata.Service{}) {
+		t.Error("ElementSettingData is not initialized")
 	}
 
 	if reflect.DeepEqual(m.EthernetPort, ethernetport.Port{}) {

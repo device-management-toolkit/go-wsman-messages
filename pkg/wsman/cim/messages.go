@@ -18,6 +18,7 @@ import (
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/computer"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/concrete"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/credential"
+	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/elementsettingdata"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/ethernetport"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/fan"
 	"github.com/device-management-toolkit/go-wsman-messages/v2/pkg/wsman/cim/ieee8021x"
@@ -51,6 +52,7 @@ type Messages struct {
 	ComputerSystemPackage            computer.SystemPackage
 	ConcreteDependency               concrete.Dependency
 	CredentialContext                credential.Context
+	ElementSettingData               elementsettingdata.Service
 	EthernetPort                     ethernetport.Port
 	Fan                              fan.Device
 	IEEE8021xSettings                ieee8021x.Settings
@@ -92,6 +94,7 @@ func NewMessages(client client.WSMan) Messages {
 	m.ComputerSystemPackage = computer.NewComputerSystemPackageWithClient(wsmanMessageCreator, client)
 	m.ConcreteDependency = concrete.NewDependencyWithClient(wsmanMessageCreator, client)
 	m.CredentialContext = credential.NewContextWithClient(wsmanMessageCreator, client)
+	m.ElementSettingData = elementsettingdata.NewElementSettingDataWithClient(wsmanMessageCreator, client)
 	m.EthernetPort = ethernetport.NewEthernetPortWithClient(wsmanMessageCreator, client)
 	m.Fan = fan.NewFanWithClient(wsmanMessageCreator, client)
 	m.IEEE8021xSettings = ieee8021x.NewIEEE8021xSettingsWithClient(wsmanMessageCreator, client)

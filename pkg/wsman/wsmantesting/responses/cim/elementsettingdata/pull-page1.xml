@@ -1,0 +1,459 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<a:Envelope xmlns:a="http://www.w3.org/2003/05/soap-envelope"
+    xmlns:b="http://schemas.xmlsoap.org/ws/2004/08/addressing"
+    xmlns:c="http://schemas.dmtf.org/wbem/wsman/1/wsman.xsd"
+    xmlns:d="http://schemas.xmlsoap.org/ws/2005/02/trust"
+    xmlns:e="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+    xmlns:f="http://schemas.dmtf.org/wbem/wsman/1/cimbinding.xsd"
+    xmlns:g="http://schemas.xmlsoap.org/ws/2004/09/enumeration"
+    xmlns:h="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ElementSettingData"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <a:Header>
+        <b:To>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:To>
+        <b:RelatesTo>1</b:RelatesTo>
+        <b:Action a:mustUnderstand="true">http://schemas.xmlsoap.org/ws/2004/09/enumeration/PullResponse</b:Action>
+        <b:MessageID>uuid:00000000-8086-8086-8086-0000000018FC</b:MessageID>
+        <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ElementSettingData</c:ResourceURI>
+    </a:Header>
+    <a:Body>
+        <g:PullResponse>
+            <g:EnumerationContext>7F080000-0000-0000-0000-000000000000</g:EnumerationContext>
+            <g:Items>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>2</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_EthernetPort</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_EthernetPort</c:Selector>
+                                <c:Selector Name="DeviceID">Intel(r) AMT Ethernet Port 0</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/ips-schema/1/IPS_HostIPSettings</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT: Host IP Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_EthernetPort</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_EthernetPort</c:Selector>
+                                <c:Selector Name="DeviceID">Intel(r) AMT Ethernet Port 0</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_EthernetPortSettings</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT Ethernet Port Settings 0</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>2</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_EthernetPort</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_EthernetPort</c:Selector>
+                                <c:Selector Name="DeviceID">Intel(r) AMT Ethernet Port 0</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/ips-schema/1/IPS_IPv6PortSettings</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) IPS IPv6 Settings 0</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_EthernetPort</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_EthernetPort</c:Selector>
+                                <c:Selector Name="DeviceID">Intel(r) AMT Ethernet Port 1</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_EthernetPortSettings</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT Ethernet Port Settings 1</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>2</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_WiFiPort</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_WiFiPort</c:Selector>
+                                <c:Selector Name="DeviceID">WiFi Port 0</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/ips-schema/1/IPS_IPv6PortSettings</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) IPS IPv6 Settings 1</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ComputerSystem</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_GeneralSettings</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT: General Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>2</h:IsCurrent>
+                    <h:IsDefault>1</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/ips-schema/1/IPS_LANEndpoint</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">IPS_LANEndpoint</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT LAN Endpoint</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/ips-schema/1/IPS_IEEE8021xSettings</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT: 8021X Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_EthernetPort</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_EthernetPort</c:Selector>
+                                <c:Selector Name="DeviceID">Intel(r) AMT Ethernet Port 0</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_8021XProfile</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT 802.1x Profile 0</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ComputerSystem</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_KerberosSettingData</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel (r) AMT: Kerberos Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_TLSProtocolEndpoint</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">AMT_TLSProtocolEndpoint</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT 802.3 TLS Protocol Endpoint</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_TLSSettingData</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT 802.3 TLS Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_TLSProtocolEndpoint</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">AMT_TLSProtocolEndpoint</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT LMS TLS Protocol Endpoint</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_TLSSettingData</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT LMS TLS Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ComputerSystem</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_EnvironmentDetectionSettingData</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT Environment Detection Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>2</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ComputerSystem</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_SystemPowerScheme</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">SCHEME 0</c:Selector>
+                                <c:Selector Name="SchemeGUID">djmXEQtWUEOIcJgS85G1YA==</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ComputerSystem</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_SystemPowerScheme</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">SCHEME 1</c:Selector>
+                                <c:Selector Name="SchemeGUID">MIAN7gnAeEOvKHhootu+Og==</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_RedirectionService</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">CIM_RedirectionService</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT KVM Redirection Service</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/ips-schema/1/IPS_KVMRedirectionSettingData</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) KVM Redirection Settings</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_EventManagerService</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">AMT_EventManagerService</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT Event Manager Service</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_PETFilterSetting</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT PET Filter 1</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+                <h:CIM_ElementSettingData>
+                    <h:IsCurrent>1</h:IsCurrent>
+                    <h:IsDefault>0</h:IsDefault>
+                    <h:IsNext>0</h:IsNext>
+                    <h:ManagedElement>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_EventManagerService</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="CreationClassName">AMT_EventManagerService</c:Selector>
+                                <c:Selector Name="Name">Intel(r) AMT Event Manager Service</c:Selector>
+                                <c:Selector Name="SystemCreationClassName">CIM_ComputerSystem</c:Selector>
+                                <c:Selector Name="SystemName">Intel(r) AMT</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:ManagedElement>
+                    <h:SettingData>
+                        <b:Address>http://schemas.xmlsoap.org/ws/2004/08/addressing/role/anonymous</b:Address>
+                        <b:ReferenceParameters>
+                            <c:ResourceURI>http://intel.com/wbem/wscim/1/amt-schema/1/AMT_PETFilterSetting</c:ResourceURI>
+                            <c:SelectorSet>
+                                <c:Selector Name="InstanceID">Intel(r) AMT PET Filter 2</c:Selector>
+                            </c:SelectorSet>
+                        </b:ReferenceParameters>
+                    </h:SettingData>
+                </h:CIM_ElementSettingData>
+            </g:Items>
+        </g:PullResponse>
+    </a:Body>
+</a:Envelope>

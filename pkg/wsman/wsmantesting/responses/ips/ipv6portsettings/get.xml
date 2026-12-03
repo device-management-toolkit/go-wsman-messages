@@ -16,7 +16,9 @@
     </a:Header>
     <a:Body>
         <g:IPS_IPv6PortSettings>
-            <g:CurrentDefaultRouter>::</g:CurrentDefaultRouter>
+            <g:CurrentAddressInfo>FE80::7E0:99FD:734C:8E3A,0,3</g:CurrentAddressInfo>
+            <g:CurrentAddressInfo>2001:DB8:0:1:7E0:99FD:734C:8E3A,1,3</g:CurrentAddressInfo>
+            <g:CurrentDefaultRouter>FE80::200:0:200:FF:FE00:1</g:CurrentDefaultRouter>
             <g:CurrentPrimaryDNS>::</g:CurrentPrimaryDNS>
             <g:CurrentSecondaryDNS>::</g:CurrentSecondaryDNS>
             <g:DefaultRouter>::</g:DefaultRouter>

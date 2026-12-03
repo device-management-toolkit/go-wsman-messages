@@ -45,6 +45,7 @@ type Wired struct {
 	DefaultGateway string     `yaml:"defaultGateway"`
 	PrimaryDNS     string     `yaml:"primaryDNS"`
 	SecondaryDNS   string     `yaml:"secondaryDNS"`
+	IPv6Enabled    *bool      `yaml:"ipv6Enabled,omitempty"`
 	Authentication string     `yaml:"authentication"`
 	IEEE8021x      *IEEE8021x `yaml:"ieee8021x"`
 }
