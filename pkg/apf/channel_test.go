@@ -250,6 +250,51 @@ func TestChannelCreditBatchingAndDrain(t *testing.T) {
 	require.ErrorIs(t, err, ErrReceiveWindowExceeded)
 }
 
+func TestChannelOutOfOrderDeliveryRestoresCredit(t *testing.T) {
+	credits := make(chan uint32, 2)
+	channel := NewChannel(17, 4096, func(frame []byte) error {
+		credits <- binary.BigEndian.Uint32(frame[5:9])
+		return nil
+	})
+
+	confirm := []byte{APF_CHANNEL_OPEN_CONFIRMATION}
+	for _, value := range []uint32{17, 3, 4096, 0} {
+		confirm = binary.BigEndian.AppendUint32(confirm, value)
+	}
+	_, err := channel.Handle(confirm)
+	require.NoError(t, err)
+	require.NoError(t, channel.WaitOpen(context.Background()))
+
+	_, err = channel.Handle(BuildChannelDataBytes(17, []byte("a")))
+	require.NoError(t, err)
+	_, err = channel.Handle(BuildChannelDataBytes(17, []byte("bc")))
+	require.NoError(t, err)
+
+	firstCallback := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	firstDone := make(chan error, 1)
+	go func() {
+		firstDone <- channel.Deliver(context.Background(), func([]byte) error {
+			close(firstCallback)
+			<-releaseFirst
+			return nil
+		})
+	}()
+	<-firstCallback
+
+	secondDone := make(chan error, 1)
+	go func() {
+		secondDone <- channel.Deliver(context.Background(), func([]byte) error { return nil })
+	}()
+
+	require.NoError(t, <-secondDone)
+	require.Equal(t, uint32(2), <-credits)
+
+	close(releaseFirst)
+	require.NoError(t, <-firstDone)
+	require.Equal(t, uint32(1), <-credits)
+}
+
 func TestChannelCloseBeforeConfirmation(t *testing.T) {
 	channel := NewChannel(17, 0, func([]byte) error {
 		t.Fatal("no frame may be written before confirmation")
