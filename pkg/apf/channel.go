@@ -28,7 +28,7 @@ func (e *ChannelOpenError) Unwrap() error { return ErrChannelOpenFailure }
 
 type Channel struct {
 	mu            sync.Mutex
-	sendMu        sync.Mutex
+	sendSlot      chan struct{}
 	wireMu        sync.Mutex
 	local         uint32
 	peer          uint32
@@ -53,6 +53,7 @@ func NewChannel(local, receiveWindow uint32, write func([]byte) error) *Channel 
 	return &Channel{
 		local: local, rxWindow: receiveWindow, rxAvailable: uint64(receiveWindow),
 		changed: make(chan struct{}), write: write,
+		sendSlot: make(chan struct{}, 1),
 	}
 }
 
@@ -131,6 +132,13 @@ func (c *Channel) Handle(frame []byte) ([]byte, error) {
 			c.peer = binary.BigEndian.Uint32(frame[channelWordEnd:channelHeaderSize])
 			c.txWindow = uint64(binary.BigEndian.Uint32(frame[channelHeaderSize:channelWindowEnd]))
 			c.opened = true
+
+			if c.closeSent {
+				// The open was abandoned locally; release the firmware channel slot.
+				c.signalLocked()
+
+				return BuildChannelCloseBytes(c.peer), nil
+			}
 		}
 	case APF_CHANNEL_OPEN_FAILURE:
 		if len(frame) < channelHeaderSize {
@@ -228,8 +236,13 @@ func (c *Channel) Send(ctx context.Context, data []byte, maxMessageLength uint32
 		return errors.New("MEI message limit must exceed APF data header size")
 	}
 
-	c.sendMu.Lock()
-	defer c.sendMu.Unlock()
+	select {
+	case c.sendSlot <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	defer func() { <-c.sendSlot }()
 
 	for len(data) > 0 {
 		if err := ctx.Err(); err != nil {
@@ -321,7 +334,9 @@ func (c *Channel) credit(count uint32) error {
 	}
 
 	c.consumed += count
-	if c.consumed < max(uint32(1), c.rxWindow/2) {
+	// Batch below the threshold only while queued data remains; once drained,
+	// flush so a peer waiting on credit is not stalled while Deliver waits.
+	if len(c.queue) > 0 && c.consumed < max(uint32(1), c.rxWindow/2) {
 		c.mu.Unlock()
 
 		return nil
@@ -337,7 +352,17 @@ func (c *Channel) credit(count uint32) error {
 
 func (c *Channel) Close() error {
 	c.mu.Lock()
-	if c.closeSent || !c.opened {
+	if c.closeSent {
+		c.mu.Unlock()
+
+		return nil
+	}
+
+	if !c.opened {
+		// Abandon an outstanding open: a late OPEN_CONFIRMATION is answered with CLOSE.
+		c.closeSent = true
+		c.queue = nil
+		c.signalLocked()
 		c.mu.Unlock()
 
 		return nil

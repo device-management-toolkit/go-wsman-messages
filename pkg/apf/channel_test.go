@@ -214,3 +214,75 @@ func TestChannelErrors(t *testing.T) {
 	channel = openTestChannel(t, 10, nil)
 	require.ErrorContains(t, channel.Send(context.Background(), []byte("x"), 100), "no writer")
 }
+
+func TestChannelDrainFlushesWithheldCredit(t *testing.T) {
+	var credits [][]byte
+
+	channel := NewChannel(17, 4096, func(frame []byte) error {
+		credits = append(credits, append([]byte(nil), frame...))
+
+		return nil
+	})
+
+	confirm := []byte{APF_CHANNEL_OPEN_CONFIRMATION}
+	for _, value := range []uint32{17, 3, 100, 0} {
+		confirm = binary.BigEndian.AppendUint32(confirm, value)
+	}
+
+	_, err := channel.Handle(confirm)
+	require.NoError(t, err)
+
+	_, err = channel.Handle(BuildChannelDataBytes(17, make([]byte, 1024)))
+	require.NoError(t, err)
+	require.NoError(t, channel.Deliver(context.Background(), func([]byte) error { return nil }))
+	require.Equal(t, [][]byte{BuildChannelWindowAdjustBytes(3, 1024)}, credits)
+}
+
+func TestChannelSendCancelBehindBlockedSender(t *testing.T) {
+	channel := openTestChannel(t, 1, func([]byte) error { return nil })
+
+	first := make(chan error, 1)
+	go func() { first <- channel.Send(context.Background(), []byte("ab"), 100) }()
+
+	// Wait until the first sender has consumed the window and holds the send slot.
+	require.Eventually(t, func() bool {
+		channel.mu.Lock()
+		defer channel.mu.Unlock()
+
+		return channel.txWindow == 0
+	}, time.Second, time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	require.ErrorIs(t, channel.Send(ctx, []byte("c"), 100), context.DeadlineExceeded)
+
+	_, err := channel.Handle(BuildChannelWindowAdjustBytes(17, 1))
+	require.NoError(t, err)
+	require.NoError(t, <-first)
+}
+
+func TestChannelCloseAbandonedOpen(t *testing.T) {
+	channel := NewChannel(17, 16, func([]byte) error { return nil })
+
+	waited := make(chan error, 1)
+	go func() { waited <- channel.WaitOpen(context.Background()) }()
+
+	require.NoError(t, channel.Close())
+	require.ErrorIs(t, <-waited, io.EOF)
+
+	confirm := []byte{APF_CHANNEL_OPEN_CONFIRMATION}
+	for _, value := range []uint32{17, 3, 100, 0} {
+		confirm = binary.BigEndian.AppendUint32(confirm, value)
+	}
+
+	reply, err := channel.Handle(confirm)
+	require.NoError(t, err)
+	require.Equal(t, BuildChannelCloseBytes(3), reply)
+	require.ErrorIs(t, channel.WaitOpen(context.Background()), io.EOF)
+
+	reply, err = channel.Handle(BuildChannelCloseBytes(17))
+	require.NoError(t, err)
+	require.Empty(t, reply)
+	require.True(t, channel.IsClosed())
+}
