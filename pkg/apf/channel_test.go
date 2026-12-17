@@ -137,7 +137,7 @@ func TestChannelStaleCloseAndCancellation(t *testing.T) {
 func TestChannelFailureAndReceiveLimit(t *testing.T) {
 	channel := openTestChannel(t, 1, func([]byte) error { return nil })
 	_, err := channel.Handle(BuildChannelDataBytes(17, make([]byte, 17)))
-	require.Error(t, err)
+	require.ErrorIs(t, err, ErrReceiveWindowExceeded)
 	channel.Fail(errors.New("disconnected"))
 	require.ErrorContains(t, channel.Deliver(context.Background(), func([]byte) error { return nil }), "disconnected")
 }
@@ -207,12 +207,73 @@ func TestChannelErrors(t *testing.T) {
 	require.ErrorIs(t, channel.Send(context.Background(), []byte("x"), 100), err)
 	channel = openTestChannel(t, ^uint32(0), func([]byte) error { return nil })
 	_, err = channel.Handle(BuildChannelWindowAdjustBytes(17, 1))
-	require.ErrorContains(t, err, "overflow")
+	require.ErrorIs(t, err, ErrWindowOverflow)
 	channel = openTestChannel(t, 10, func([]byte) error { return io.ErrShortWrite })
 	require.ErrorIs(t, channel.Send(context.Background(), []byte("x"), 100), io.ErrShortWrite)
 	require.True(t, channel.IsClosed())
 	channel = openTestChannel(t, 10, nil)
-	require.ErrorContains(t, channel.Send(context.Background(), []byte("x"), 100), "no writer")
+	require.ErrorIs(t, channel.Send(context.Background(), []byte("x"), 100), ErrNoWriter)
+	require.ErrorIs(t, channel.Send(context.Background(), []byte("x"), 9), ErrMessageLimit)
+}
+
+func TestChannelCreditBatchingAndDrain(t *testing.T) {
+	var credits []uint32
+
+	channel := openTestChannel(t, 10, func(frame []byte) error {
+		require.Equal(t, byte(APF_CHANNEL_WINDOW_ADJUST), frame[0])
+		credits = append(credits, binary.BigEndian.Uint32(frame[5:9]))
+
+		return nil
+	})
+	deliver := func() {
+		require.NoError(t, channel.Deliver(context.Background(), func([]byte) error { return nil }))
+	}
+
+	// Under a burst, small chunks below half the window are batched.
+	for _, chunk := range []string{"ab", "cd", "ef"} {
+		_, err := channel.Handle(BuildChannelDataBytes(17, []byte(chunk)))
+		require.NoError(t, err)
+	}
+
+	deliver()
+	deliver()
+	require.Empty(t, credits)
+
+	// Draining the queue flushes the pending credit even though it is below half the window.
+	deliver()
+	require.Equal(t, []uint32{6}, credits)
+
+	// The window is fully restored, so the peer can send it all again.
+	_, err := channel.Handle(BuildChannelDataBytes(17, make([]byte, 16)))
+	require.NoError(t, err)
+	_, err = channel.Handle(BuildChannelDataBytes(17, []byte("x")))
+	require.ErrorIs(t, err, ErrReceiveWindowExceeded)
+}
+
+func TestChannelCloseBeforeConfirmation(t *testing.T) {
+	channel := NewChannel(17, 0, func([]byte) error {
+		t.Fatal("no frame may be written before confirmation")
+
+		return nil
+	})
+	require.NoError(t, channel.Close())
+	require.ErrorIs(t, channel.WaitOpen(context.Background()), io.EOF)
+	require.False(t, channel.IsClosed())
+
+	confirmation := []byte{APF_CHANNEL_OPEN_CONFIRMATION}
+	for _, value := range []uint32{17, 3, 100, 0} {
+		confirmation = binary.BigEndian.AppendUint32(confirmation, value)
+	}
+
+	reply, err := channel.Handle(confirmation)
+	require.NoError(t, err)
+	require.Equal(t, BuildChannelCloseBytes(3), reply)
+	require.ErrorIs(t, channel.Send(context.Background(), []byte("x"), 100), io.ErrClosedPipe)
+
+	reply, err = channel.Handle(BuildChannelCloseBytes(17))
+	require.NoError(t, err)
+	require.Empty(t, reply)
+	require.True(t, channel.IsClosed())
 }
 
 func TestChannelDrainFlushesWithheldCredit(t *testing.T) {
