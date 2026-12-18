@@ -5,7 +5,11 @@
 
 package client
 
-import "testing"
+import (
+	"net"
+	"testing"
+	"time"
+)
 
 func TestIsCompleteHTTPResponse(t *testing.T) {
 	t.Parallel()
@@ -76,6 +80,80 @@ func TestIsCompleteHTTPResponse(t *testing.T) {
 				t.Errorf("isCompleteHTTPResponse() = %v, want %v", got, tt.expected)
 			}
 		})
+	}
+}
+
+type redirectionTestChannelManager struct{}
+
+func (redirectionTestChannelManager) RegisterAPFChannel() CIRAChannel {
+	return NewAPFChannel(1)
+}
+
+func (redirectionTestChannelManager) UnregisterAPFChannel(uint32) {}
+
+func (redirectionTestChannelManager) GetConnection() net.Conn { return nil }
+
+func (redirectionTestChannelManager) WriteToConnection([]byte) error { return nil }
+
+func TestCIRARedirectionCloseUnblocksReceiveAndWindowWait(t *testing.T) {
+	t.Parallel()
+
+	manager := redirectionTestChannelManager{}
+	target := NewCIRARedirectionTarget(manager)
+	channel := NewAPFChannel(1)
+	channel.SetRecipientChannel(2)
+	target.channel = channel
+	target.generation = 1
+
+	received := make(chan error, 1)
+	go func() {
+		_, err := target.Receive()
+		received <- err
+	}()
+
+	windowed := make(chan error, 1)
+	go func() {
+		_, err := channel.ReceiveWindowAdjust(ciraRedirectionTimeout)
+		windowed <- err
+	}()
+
+	if err := target.CloseConnection(); err != nil {
+		t.Fatalf("CloseConnection() error = %v", err)
+	}
+
+	for name, result := range map[string]<-chan error{"receive": received, "window": windowed} {
+		select {
+		case err := <-result:
+			if err == nil || (name == "window" && err.Error() != "channel closed") {
+				t.Fatalf("%s returned %v instead of a close error", name, err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%s remained blocked after close", name)
+		}
+	}
+}
+
+var _ CIRAChannelCloser = (*APFChannel)(nil)
+
+// legacyCIRAChannel implements CIRAChannel without the optional Close method.
+type legacyCIRAChannel struct {
+	CIRAChannel
+}
+
+func TestCIRARedirectionCloseWithoutCloser(t *testing.T) {
+	t.Parallel()
+
+	target := NewCIRARedirectionTarget(redirectionTestChannelManager{})
+	channel := NewAPFChannel(1)
+	channel.SetRecipientChannel(2)
+	target.channel = legacyCIRAChannel{CIRAChannel: channel}
+
+	if err := target.CloseConnection(); err != nil {
+		t.Fatalf("CloseConnection() error = %v", err)
+	}
+
+	if target.channel != nil {
+		t.Fatal("channel not cleared after close")
 	}
 }
 

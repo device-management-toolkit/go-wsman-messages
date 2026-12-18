@@ -67,6 +67,14 @@ type CIRAChannel interface {
 	IsClosed() bool
 }
 
+// CIRAChannelCloser is an optional capability a CIRAChannel may implement.
+// When present, CIRARedirectionTarget.CloseConnection calls Close to wake
+// receive operations blocked on the channel.
+type CIRAChannelCloser interface {
+	// Close closes the channel and wakes blocked receive operations.
+	Close()
+}
+
 // CIRATransport implements http.RoundTripper for CIRA APF tunnels.
 // It routes HTTP requests through an APF (Application Protocol Forwarder)
 // connection to an AMT device.

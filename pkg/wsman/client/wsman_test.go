@@ -814,3 +814,86 @@ func TestRetryOnTransientStopsWhenContextExpired(t *testing.T) {
 		t.Errorf("expected no attempt after the deadline passed, got %d", atomic.LoadInt32(&calls))
 	}
 }
+
+func TestCloseConnectionCancelsStalledTLSHandshake(t *testing.T) {
+	t.Parallel()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	t.Cleanup(func() { _ = ln.Close() })
+
+	accepted := make(chan net.Conn, 1)
+
+	t.Cleanup(func() {
+		select {
+		case conn := <-accepted:
+			_ = conn.Close()
+		default:
+		}
+	})
+
+	// Accept TCP but never speak TLS.
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+
+		accepted <- conn
+	}()
+
+	target := NewWsmanTCP(Parameters{UseTLS: true, SelfSignedAllowed: true})
+	target.endpoint = ln.Addr().String()
+
+	connected := make(chan error, 1)
+	go func() { connected <- target.Connect() }()
+
+	deadline := time.Now().Add(time.Second)
+
+	for {
+		target.connMu.RLock()
+		pending := target.connectCancel != nil
+		target.connMu.RUnlock()
+
+		if pending {
+			break
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatal("Connect never started")
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	closed := make(chan error, 1)
+	go func() { closed <- target.CloseConnection() }()
+
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatalf("CloseConnection() error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("CloseConnection() blocked by stalled TLS handshake")
+	}
+
+	select {
+	case err := <-connected:
+		if err == nil {
+			t.Fatal("Connect() succeeded after CloseConnection")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Connect() not canceled by CloseConnection")
+	}
+
+	target.connMu.RLock()
+	defer target.connMu.RUnlock()
+
+	if target.conn != nil || target.connectDone != nil {
+		t.Fatal("connection state not cleared after canceled Connect")
+	}
+}

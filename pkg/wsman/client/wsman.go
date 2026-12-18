@@ -78,7 +78,10 @@ type Target struct {
 	challengeMu        sync.Mutex // serializes access to challenge digest state
 	primeMu            sync.Mutex // single-flights the initial cold-wake auth handshake
 	hostKey            string     // target:port, keys the shared per-device limiter
+	connMu             sync.RWMutex
 	conn               net.Conn
+	connectCancel      context.CancelFunc // cancels the in-flight Connect dial/handshake
+	connectDone        chan struct{}      // closed when the in-flight Connect finishes
 	bufferPool         sync.Pool
 	UseTLS             bool
 	InsecureSkipVerify bool
@@ -275,7 +278,8 @@ func NewWsman(cp Parameters) *Target {
 							config.CipherSuites = append(config.CipherSuites, suite.ID)
 						}
 						// add the weak cipher suites
-						config.CipherSuites = append(config.CipherSuites,
+						config.CipherSuites = append(
+							config.CipherSuites,
 							tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
 							tls.TLS_RSA_WITH_AES_128_CBC_SHA,
 							tls.TLS_RSA_WITH_AES_256_CBC_SHA,
@@ -359,8 +363,7 @@ func (t *Target) GetServerCertificate() (*tls.Certificate, error) {
 	return capturedCert, nil
 }
 
-// endpointHostPort recovers the dialable host:port from a WSMAN endpoint URL.
-// url.Parse unescapes an IPv6 zone ("%25eth0" -> "%eth0").
+// endpointHostPort recovers the dialable host:port from a WSMAN endpoint.
 func endpointHostPort(endpoint string) (string, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
+	"time"
 )
 
 var targetHostTests = []struct {
@@ -55,6 +56,54 @@ func TestNewWsman_TargetHost(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// readSignalConn signals on reading each time Read is entered.
+type readSignalConn struct {
+	net.Conn
+	reading chan struct{}
+}
+
+func (c readSignalConn) Read(b []byte) (int, error) {
+	c.reading <- struct{}{}
+
+	return c.Conn.Read(b)
+}
+
+func TestTargetCloseUnblocksReceive(t *testing.T) {
+	t.Parallel()
+
+	server, client := net.Pipe()
+
+	t.Cleanup(func() { _ = server.Close() })
+
+	conn := readSignalConn{Conn: client, reading: make(chan struct{}, 1)}
+	target := NewWsmanTCP(Parameters{Target: "127.0.0.1", Connection: conn})
+	received := make(chan error, 1)
+
+	go func() {
+		_, err := target.Receive()
+		received <- err
+	}()
+
+	select {
+	case <-conn.reading:
+	case <-time.After(time.Second):
+		t.Fatal("Receive() never entered Read")
+	}
+
+	if err := target.CloseConnection(); err != nil {
+		t.Fatalf("CloseConnection() error = %v", err)
+	}
+
+	select {
+	case err := <-received:
+		if err == nil {
+			t.Fatal("Receive() returned without an error after close")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Receive() remained blocked after CloseConnection")
 	}
 }
 

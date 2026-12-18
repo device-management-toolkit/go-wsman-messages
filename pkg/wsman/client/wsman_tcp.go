@@ -6,6 +6,7 @@
 package client
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net"
@@ -27,8 +28,6 @@ const (
 )
 
 // targetHostPort joins a device address and port into a dialable host:port.
-// IPv6 addresses are accepted with or without brackets, including a zone
-// (fe80::1%eth0), and come out bracketed ("[fd00::5]:16993").
 func targetHostPort(target, port string) string {
 	host := strings.TrimSuffix(strings.TrimPrefix(target, "["), "]")
 
@@ -62,13 +61,66 @@ func NewWsmanTCP(cp Parameters) *Target {
 }
 
 // Connect establishes a TCP connection to the endpoint specified in the Target struct.
+// A concurrent CloseConnection cancels an in-flight dial or TLS handshake.
 func (t *Target) Connect() error {
+	for {
+		t.connMu.Lock()
+		// already connected and connection has been provided
+		if t.conn != nil {
+			t.connMu.Unlock()
+
+			return nil
+		}
+
+		if t.connectDone == nil {
+			break
+		}
+
+		done := t.connectDone
+		t.connMu.Unlock()
+
+		<-done
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	t.connectCancel = cancel
+	t.connectDone = done
+	t.connMu.Unlock()
+
+	conn, err := t.dial(ctx)
+
+	t.connMu.Lock()
+	defer t.connMu.Unlock()
+
+	canceled := ctx.Err() != nil
+
+	cancel()
+
+	t.connectCancel = nil
+	t.connectDone = nil
+
+	close(done)
+
+	if err != nil {
+		return err
+	}
+
+	if canceled {
+		_ = conn.Close()
+
+		return fmt.Errorf("connection to %s canceled: %w", t.endpoint, context.Canceled)
+	}
+
+	t.conn = conn
+
+	return nil
+}
+
+// dial opens the TCP (and optionally TLS) connection; it must not hold connMu.
+func (t *Target) dial(ctx context.Context) (net.Conn, error) {
 	// Use a Dialer so we can enable TCP keep-alives and TCP_NODELAY for lower latency.
 	d := &net.Dialer{KeepAlive: defaultKeepAlive}
-	// already connected and connection has been provided
-	if t.conn != nil {
-		return nil
-	}
 
 	if t.UseTLS {
 		// Build TLS config with optional pinning
@@ -83,9 +135,9 @@ func (t *Target) Connect() error {
 		}
 
 		// Establish plain TCP first to set socket options
-		plainConn, err := d.Dial("tcp", t.endpoint)
+		plainConn, err := d.DialContext(ctx, "tcp", t.endpoint)
 		if err != nil {
-			return fmt.Errorf("failed to connect to %s: %w", t.endpoint, err)
+			return nil, fmt.Errorf("failed to connect to %s: %w", t.endpoint, err)
 		}
 
 		if tcp, ok := plainConn.(*net.TCPConn); ok {
@@ -96,21 +148,19 @@ func (t *Target) Connect() error {
 		}
 
 		tlsConn := tls.Client(plainConn, config)
-		if err := tlsConn.Handshake(); err != nil {
+		if err := tlsConn.HandshakeContext(ctx); err != nil {
 			_ = plainConn.Close()
 
-			return fmt.Errorf("TLS handshake failed with %s: %w", t.endpoint, err)
+			return nil, fmt.Errorf("TLS handshake failed with %s: %w", t.endpoint, err)
 		}
 
-		t.conn = tlsConn
-
-		return nil
+		return tlsConn, nil
 	}
 
 	// Non-TLS path
-	c, err := d.Dial("tcp", t.endpoint)
+	c, err := d.DialContext(ctx, "tcp", t.endpoint)
 	if err != nil {
-		return fmt.Errorf("failed to connect to %s: %w", t.endpoint, err)
+		return nil, fmt.Errorf("failed to connect to %s: %w", t.endpoint, err)
 	}
 
 	if tcp, ok := c.(*net.TCPConn); ok {
@@ -119,18 +169,20 @@ func (t *Target) Connect() error {
 		_ = tcp.SetWriteBuffer(tcpSocketBufferSize)
 	}
 
-	t.conn = c
-
-	return nil
+	return c, nil
 }
 
 // Send sends data to the connected TCP endpoint in the Target struct.
 func (t *Target) Send(data []byte) error {
-	if t.conn == nil {
+	t.connMu.RLock()
+	conn := t.conn
+	t.connMu.RUnlock()
+
+	if conn == nil {
 		return fmt.Errorf("no active connection")
 	}
 
-	_, err := t.conn.Write(data)
+	_, err := conn.Write(data)
 	if err != nil {
 		return fmt.Errorf("failed to send data: %w", err)
 	}
@@ -140,14 +192,18 @@ func (t *Target) Send(data []byte) error {
 
 // Receive reads data from the connected TCP endpoint in the Target struct.
 func (t *Target) Receive() ([]byte, error) {
-	if t.conn == nil {
+	t.connMu.RLock()
+	conn := t.conn
+	t.connMu.RUnlock()
+
+	if conn == nil {
 		return nil, fmt.Errorf("no active connection")
 	}
 
 	tmp := t.bufferPool.Get().([]byte)
 	defer t.bufferPool.Put(tmp) //nolint:staticcheck // changing the argument to be pointer-like to avoid allocations caused issues.
 
-	n, err := t.conn.Read(tmp)
+	n, err := conn.Read(tmp)
 	if err != nil {
 		return nil, err
 	}
@@ -157,16 +213,28 @@ func (t *Target) Receive() ([]byte, error) {
 
 // CloseConnection cleanly closes the TCP connection.
 func (t *Target) CloseConnection() error {
-	if t.conn == nil {
+	t.connMu.Lock()
+	conn := t.conn
+	t.conn = nil
+	cancelConnect := t.connectCancel
+	t.connMu.Unlock()
+
+	if cancelConnect != nil {
+		cancelConnect()
+	}
+
+	if conn == nil {
+		if cancelConnect != nil {
+			return nil
+		}
+
 		return fmt.Errorf("no active connection to close")
 	}
 
-	err := t.conn.Close()
+	err := conn.Close()
 	if err != nil {
 		return fmt.Errorf("failed to close connection: %w", err)
 	}
-
-	t.conn = nil
 
 	return nil
 }

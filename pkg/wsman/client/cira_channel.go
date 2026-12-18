@@ -119,7 +119,11 @@ func (c *APFChannel) ReceiveData(timeout time.Duration) ([]byte, error) {
 // ReceiveWindowAdjust receives a window adjust notification with timeout.
 func (c *APFChannel) ReceiveWindowAdjust(timeout time.Duration) (uint32, error) {
 	select {
-	case bytes := <-c.WindowChan:
+	case bytes, ok := <-c.WindowChan:
+		if !ok {
+			return 0, errors.New("channel closed")
+		}
+
 		return bytes, nil
 	case <-time.After(timeout):
 		return 0, errors.New("timeout waiting for window adjust")
@@ -145,10 +149,9 @@ func (c *APFChannel) SignalOpen(err error) {
 // SendData sends data to the channel's data buffer.
 func (c *APFChannel) SendData(data []byte) {
 	c.mu.Lock()
-	closed := c.Closed
-	c.mu.Unlock()
+	defer c.mu.Unlock()
 
-	if !closed {
+	if !c.Closed {
 		select {
 		case c.DataChan <- data:
 		default:
@@ -158,6 +161,13 @@ func (c *APFChannel) SendData(data []byte) {
 
 // SendWindowAdjust sends a window adjust notification.
 func (c *APFChannel) SendWindowAdjust(bytes uint32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.Closed {
+		return
+	}
+
 	select {
 	case c.WindowChan <- bytes:
 	default:
@@ -172,6 +182,7 @@ func (c *APFChannel) Close() {
 	if !c.Closed {
 		c.Closed = true
 		close(c.DataChan)
+		close(c.WindowChan)
 	}
 }
 

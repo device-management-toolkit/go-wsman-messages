@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -25,8 +26,10 @@ const (
 // CIRARedirectionTarget implements the WSMan interface for raw binary streaming
 // over a long-lived APF channel through a CIRA tunnel.
 type CIRARedirectionTarget struct {
+	mu            sync.Mutex
 	manager       CIRAChannelManager
 	channel       CIRAChannel
+	generation    uint64
 	timeout       time.Duration
 	bytesReceived uint32
 }
@@ -41,6 +44,9 @@ func NewCIRARedirectionTarget(manager CIRAChannelManager) *CIRARedirectionTarget
 
 // Connect opens an APF channel to port 16994 on the device through the CIRA tunnel.
 func (c *CIRARedirectionTarget) Connect() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	channel := c.manager.RegisterAPFChannel()
 
 	logrus.Infof("CIRA Redirection: opening channel %d to port %d", channel.GetSenderChannel(), ciraRedirectionPort)
@@ -62,6 +68,7 @@ func (c *CIRARedirectionTarget) Connect() error {
 	}
 
 	c.channel = channel
+	c.generation++
 
 	logrus.Infof("CIRA Redirection: channel %d opened, recipient=%d, txWindow=%d",
 		channel.GetSenderChannel(), channel.GetRecipientChannel(), channel.GetTXWindow())
@@ -71,7 +78,11 @@ func (c *CIRARedirectionTarget) Connect() error {
 
 // Send sends raw bytes via APF_CHANNEL_DATA with TX window flow control.
 func (c *CIRARedirectionTarget) Send(data []byte) error {
-	if c.channel == nil {
+	c.mu.Lock()
+	channel, generation := c.channel, c.generation
+	c.mu.Unlock()
+
+	if channel == nil {
 		return errors.New("no active CIRA redirection channel")
 	}
 
@@ -79,19 +90,26 @@ func (c *CIRARedirectionTarget) Send(data []byte) error {
 
 	for offset < len(data) {
 		// Wait for transmit window if needed
-		for c.channel.GetTXWindow() == 0 {
-			bytesToAdd, err := c.channel.ReceiveWindowAdjust(c.timeout)
+		for channel.GetTXWindow() == 0 {
+			bytesToAdd, err := channel.ReceiveWindowAdjust(c.timeout)
 			if err != nil {
 				return fmt.Errorf("timeout waiting for window adjust: %w", err)
 			}
 
-			c.channel.AddTXWindow(bytesToAdd)
+			channel.AddTXWindow(bytesToAdd)
+		}
+
+		c.mu.Lock()
+		if c.generation != generation {
+			c.mu.Unlock()
+
+			return errors.New("CIRA redirection channel closed")
 		}
 
 		// Calculate chunk size
 		chunkSize := len(data) - offset
-		if uint32(chunkSize) > c.channel.GetTXWindow() {
-			chunkSize = int(c.channel.GetTXWindow())
+		if uint32(chunkSize) > channel.GetTXWindow() {
+			chunkSize = int(channel.GetTXWindow())
 		}
 
 		if chunkSize > apf.LME_RX_WINDOW_SIZE {
@@ -100,13 +118,17 @@ func (c *CIRARedirectionTarget) Send(data []byte) error {
 
 		chunk := data[offset : offset+chunkSize]
 
-		dataMsg := apf.BuildChannelDataBytes(c.channel.GetRecipientChannel(), chunk)
+		dataMsg := apf.BuildChannelDataBytes(channel.GetRecipientChannel(), chunk)
 
 		if err := c.manager.WriteToConnection(dataMsg); err != nil {
+			c.mu.Unlock()
+
 			return fmt.Errorf("failed to send redirection data: %w", err)
 		}
 
-		c.channel.SubtractTXWindow(uint32(chunkSize))
+		channel.SubtractTXWindow(uint32(chunkSize))
+		c.mu.Unlock()
+
 		offset += chunkSize
 	}
 
@@ -115,20 +137,31 @@ func (c *CIRARedirectionTarget) Send(data []byte) error {
 
 // Receive reads raw bytes from the APF channel as they arrive.
 func (c *CIRARedirectionTarget) Receive() ([]byte, error) {
-	if c.channel == nil {
+	c.mu.Lock()
+	channel, generation := c.channel, c.generation
+	c.mu.Unlock()
+
+	if channel == nil {
 		return nil, errors.New("no active CIRA redirection channel")
 	}
 
-	data, err := c.channel.ReceiveData(c.timeout)
+	data, err := channel.ReceiveData(c.timeout)
 	if err != nil {
 		return nil, err
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.generation != generation {
+		return nil, errors.New("CIRA redirection channel closed")
 	}
 
 	c.bytesReceived += uint32(len(data))
 
 	// Send WINDOW_ADJUST when threshold reached
 	if c.bytesReceived >= windowAdjustThreshold {
-		adjustMsg := apf.BuildChannelWindowAdjustBytes(c.channel.GetRecipientChannel(), c.bytesReceived)
+		adjustMsg := apf.BuildChannelWindowAdjustBytes(channel.GetRecipientChannel(), c.bytesReceived)
 
 		if err := c.manager.WriteToConnection(adjustMsg); err != nil {
 			logrus.Warnf("CIRA Redirection: failed to send window adjust: %v", err)
@@ -142,6 +175,9 @@ func (c *CIRARedirectionTarget) Receive() ([]byte, error) {
 
 // CloseConnection sends APF_CHANNEL_CLOSE and unregisters the channel.
 func (c *CIRARedirectionTarget) CloseConnection() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	if c.channel == nil {
 		return nil
 	}
@@ -155,7 +191,13 @@ func (c *CIRARedirectionTarget) CloseConnection() error {
 	}
 
 	c.manager.UnregisterAPFChannel(c.channel.GetSenderChannel())
+
+	if closer, ok := c.channel.(CIRAChannelCloser); ok {
+		closer.Close()
+	}
+
 	c.channel = nil
+	c.generation++
 
 	return nil
 }
