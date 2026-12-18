@@ -217,11 +217,12 @@ func (t *Target) CloseConnection() error {
 	conn := t.conn
 	t.conn = nil
 	cancelConnect := t.connectCancel
-	t.connMu.Unlock()
 
 	if cancelConnect != nil {
 		cancelConnect()
 	}
+
+	t.connMu.Unlock()
 
 	if conn == nil {
 		if cancelConnect != nil {
