@@ -373,9 +373,11 @@ func (c *Channel) credit(count uint32, drained bool) error {
 	}
 
 	c.consumed += count
+
 	if !drained {
 		drained = len(c.queue) == 0
 	}
+
 	if !drained && c.consumed < max(uint32(1), c.rxWindow/2) {
 		c.mu.Unlock()
 

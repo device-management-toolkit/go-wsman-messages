@@ -254,6 +254,7 @@ func TestChannelOutOfOrderDeliveryRestoresCredit(t *testing.T) {
 	credits := make(chan uint32, 2)
 	channel := NewChannel(17, 4096, func(frame []byte) error {
 		credits <- binary.BigEndian.Uint32(frame[5:9])
+
 		return nil
 	})
 
@@ -261,6 +262,7 @@ func TestChannelOutOfOrderDeliveryRestoresCredit(t *testing.T) {
 	for _, value := range []uint32{17, 3, 4096, 0} {
 		confirm = binary.BigEndian.AppendUint32(confirm, value)
 	}
+
 	_, err := channel.Handle(confirm)
 	require.NoError(t, err)
 	require.NoError(t, channel.WaitOpen(context.Background()))
@@ -273,16 +275,20 @@ func TestChannelOutOfOrderDeliveryRestoresCredit(t *testing.T) {
 	firstCallback := make(chan struct{})
 	releaseFirst := make(chan struct{})
 	firstDone := make(chan error, 1)
+
 	go func() {
 		firstDone <- channel.Deliver(context.Background(), func([]byte) error {
 			close(firstCallback)
 			<-releaseFirst
+
 			return nil
 		})
 	}()
+
 	<-firstCallback
 
 	secondDone := make(chan error, 1)
+
 	go func() {
 		secondDone <- channel.Deliver(context.Background(), func([]byte) error { return nil })
 	}()
