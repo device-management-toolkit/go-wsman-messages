@@ -63,6 +63,10 @@ type Handler interface {
 // callbacks can continue to work unchanged.
 type DefaultHandler struct{}
 
+type DisconnectHandler interface {
+	OnDisconnect(reason uint32)
+}
+
 // OnProtocolVersion accepts all protocol version messages.
 func (h DefaultHandler) OnProtocolVersion(info ProtocolVersionInfo) error {
 	return nil
