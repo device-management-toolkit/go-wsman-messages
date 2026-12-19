@@ -11,10 +11,29 @@ import (
 
 const (
 	channelHeaderSize = 9
-	channelWordEnd    = 5
-	channelWindowEnd  = 13
 	maxChannelWindow  = uint64(1<<32 - 1)
 )
+
+var (
+	ErrWindowOverflow        = errors.New("APF transmit window overflow")
+	ErrReceiveWindowExceeded = errors.New("APF data exceeds advertised receive window")
+	ErrNoWriter              = errors.New("APF channel has no writer")
+	ErrMessageLimit          = errors.New("MEI message limit must exceed APF data header size")
+)
+
+// frameWord reads the big-endian word at offset; APF channel frames are one type byte followed by words.
+func frameWord(frame []byte, offset uint64) (uint32, error) {
+	if offset+4 > uint64(len(frame)) {
+		return 0, io.ErrUnexpectedEOF
+	}
+
+	return binary.BigEndian.Uint32(frame[offset : offset+4]), nil
+}
+
+// ChannelNumber returns the channel number that follows the message type of a channel frame.
+func ChannelNumber(frame []byte) (uint32, error) {
+	return frameWord(frame, 1)
+}
 
 type ChannelOpenError struct {
 	Reason uint32
@@ -26,6 +45,8 @@ func (e *ChannelOpenError) Error() string {
 
 func (e *ChannelOpenError) Unwrap() error { return ErrChannelOpenFailure }
 
+// Channel is the flow-controlled per-channel state for opt-in callers (LME).
+// Session and the ProcessChannel* helpers stay for CIRA and legacy callers; put new fixes here.
 type Channel struct {
 	mu            sync.Mutex
 	sendSlot      chan struct{}
@@ -37,6 +58,7 @@ type Channel struct {
 	rxWindow      uint32
 	consumed      uint32
 	opened        bool
+	abandoned     bool
 	closeSent     bool
 	closeReceived bool
 	err           error
@@ -83,11 +105,16 @@ func (c *Channel) IsClosed() bool {
 	return c.err != nil || (c.closeSent && c.closeReceived)
 }
 
+// closedLocked reports whether either side closed, the channel was abandoned, or it failed; c.mu must be held.
+func (c *Channel) closedLocked() bool {
+	return c.err != nil || c.abandoned || c.closeSent || c.closeReceived
+}
+
 func (c *Channel) WaitOpen(ctx context.Context) error {
 	for {
 		c.mu.Lock()
 		opened, err, changed := c.opened, c.err, c.changed
-		closed := c.closeSent || c.closeReceived
+		closed := c.closedLocked()
 		c.mu.Unlock()
 
 		if err != nil {
@@ -111,11 +138,12 @@ func (c *Channel) WaitOpen(ctx context.Context) error {
 }
 
 func (c *Channel) Handle(frame []byte) ([]byte, error) {
-	if len(frame) < channelWordEnd {
-		return nil, io.ErrUnexpectedEOF
+	number, err := ChannelNumber(frame)
+	if err != nil {
+		return nil, err
 	}
 
-	if binary.BigEndian.Uint32(frame[1:channelWordEnd]) != c.local {
+	if number != c.local {
 		return nil, nil
 	}
 
@@ -124,39 +152,47 @@ func (c *Channel) Handle(frame []byte) ([]byte, error) {
 
 	switch frame[0] {
 	case APF_CHANNEL_OPEN_CONFIRMATION:
-		if len(frame) < channelWindowEnd {
-			return nil, io.ErrUnexpectedEOF
+		peer, err := frameWord(frame, 5)
+		if err != nil {
+			return nil, err
+		}
+
+		window, err := frameWord(frame, 9)
+		if err != nil {
+			return nil, err
 		}
 
 		if !c.opened && c.err == nil {
-			c.peer = binary.BigEndian.Uint32(frame[channelWordEnd:channelHeaderSize])
-			c.txWindow = uint64(binary.BigEndian.Uint32(frame[channelHeaderSize:channelWindowEnd]))
+			c.peer = peer
+			c.txWindow = uint64(window)
 			c.opened = true
 
-			if c.closeSent {
-				// The open was abandoned locally; release the firmware channel slot.
+			// AMT allocated a slot for a channel we already gave up on; release it.
+			if c.abandoned {
+				c.closeSent = true
 				c.signalLocked()
 
-				return BuildChannelCloseBytes(c.peer), nil
+				return BuildChannelCloseBytes(peer), nil
 			}
 		}
 	case APF_CHANNEL_OPEN_FAILURE:
-		if len(frame) < channelHeaderSize {
-			return nil, io.ErrUnexpectedEOF
+		reason, err := frameWord(frame, 5)
+		if err != nil {
+			return nil, err
 		}
 
-		c.err = &ChannelOpenError{Reason: binary.BigEndian.Uint32(frame[channelWordEnd:channelHeaderSize])}
+		c.err = &ChannelOpenError{Reason: reason}
 	case APF_CHANNEL_WINDOW_ADJUST:
-		if len(frame) < channelHeaderSize {
-			return nil, io.ErrUnexpectedEOF
+		increment, err := frameWord(frame, 5)
+		if err != nil {
+			return nil, err
 		}
 
-		increment := uint64(binary.BigEndian.Uint32(frame[channelWordEnd:channelHeaderSize]))
-		if c.txWindow+increment > maxChannelWindow {
-			return nil, errors.New("APF transmit window overflow")
+		if c.txWindow+uint64(increment) > maxChannelWindow {
+			return nil, ErrWindowOverflow
 		}
 
-		c.txWindow += increment
+		c.txWindow += uint64(increment)
 	case APF_CHANNEL_DATA:
 		if err := c.queueDataLocked(frame); err != nil {
 			return nil, err
@@ -181,26 +217,26 @@ func (c *Channel) Handle(frame []byte) ([]byte, error) {
 }
 
 func (c *Channel) queueDataLocked(frame []byte) error {
-	if len(frame) < channelHeaderSize {
+	length, err := frameWord(frame, 5)
+	if err != nil {
+		return err
+	}
+
+	if uint64(length) != uint64(len(frame)-channelHeaderSize) {
 		return io.ErrUnexpectedEOF
 	}
 
-	length := uint64(binary.BigEndian.Uint32(frame[channelWordEnd:channelHeaderSize]))
-	if length != uint64(len(frame)-channelHeaderSize) {
-		return io.ErrUnexpectedEOF
-	}
-
-	if c.closeSent || c.closeReceived || c.err != nil {
+	if c.closedLocked() {
 		return nil
 	}
 
-	if !c.opened || length > c.rxAvailable {
-		return errors.New("APF data exceeds advertised receive window")
+	if !c.opened || uint64(length) > c.rxAvailable {
+		return ErrReceiveWindowExceeded
 	}
 
 	if length != 0 {
 		c.queue = append(c.queue, append([]byte(nil), frame[channelHeaderSize:]...))
-		c.rxAvailable -= length
+		c.rxAvailable -= uint64(length)
 	}
 
 	return nil
@@ -211,7 +247,7 @@ func (c *Channel) writeFrame(frame []byte) error {
 	defer c.wireMu.Unlock()
 
 	c.mu.Lock()
-	closed := c.closeSent || c.closeReceived || c.err != nil
+	closed := c.closedLocked()
 	c.mu.Unlock()
 
 	if closed && frame[0] != APF_CHANNEL_CLOSE {
@@ -219,7 +255,7 @@ func (c *Channel) writeFrame(frame []byte) error {
 	}
 
 	if c.write == nil {
-		return errors.New("APF channel has no writer")
+		return ErrNoWriter
 	}
 
 	if err := c.write(frame); err != nil {
@@ -233,7 +269,7 @@ func (c *Channel) writeFrame(frame []byte) error {
 
 func (c *Channel) Send(ctx context.Context, data []byte, maxMessageLength uint32) error {
 	if maxMessageLength <= channelHeaderSize {
-		return errors.New("MEI message limit must exceed APF data header size")
+		return ErrMessageLimit
 	}
 
 	select {
@@ -250,7 +286,7 @@ func (c *Channel) Send(ctx context.Context, data []byte, maxMessageLength uint32
 		}
 
 		c.mu.Lock()
-		if c.err != nil || c.closeSent || c.closeReceived || !c.opened {
+		if c.closedLocked() || !c.opened {
 			err := c.err
 			c.mu.Unlock()
 
@@ -297,16 +333,17 @@ func (c *Channel) Deliver(ctx context.Context, deliver func([]byte) error) error
 			data := c.queue[0]
 			c.queue[0] = nil
 			c.queue = c.queue[1:]
+			drained := len(c.queue) == 0
 			c.mu.Unlock()
 
 			if err := deliver(data); err != nil {
 				return err
 			}
 
-			return c.credit(uint32(len(data)))
+			return c.credit(uint32(len(data)), drained)
 		}
 
-		err, closed, changed := c.err, c.closeReceived || c.closeSent, c.changed
+		err, closed, changed := c.err, c.closedLocked(), c.changed
 		c.mu.Unlock()
 
 		if err != nil {
@@ -325,18 +362,23 @@ func (c *Channel) Deliver(ctx context.Context, deliver func([]byte) error) error
 	}
 }
 
-func (c *Channel) credit(count uint32) error {
+// credit batches WINDOW_ADJUST under bursts, but flushes once the queue is drained so a
+// peer that will not split a send to fit the remaining window is never left waiting.
+func (c *Channel) credit(count uint32, drained bool) error {
 	c.mu.Lock()
-	if c.closeSent || c.closeReceived || c.err != nil {
+	if c.closedLocked() {
 		c.mu.Unlock()
 
 		return nil
 	}
 
 	c.consumed += count
-	// Batch below the threshold only while queued data remains; once drained,
-	// flush so a peer waiting on credit is not stalled while Deliver waits.
-	if len(c.queue) > 0 && c.consumed < max(uint32(1), c.rxWindow/2) {
+
+	if !drained {
+		drained = len(c.queue) == 0
+	}
+
+	if !drained && c.consumed < max(uint32(1), c.rxWindow/2) {
 		c.mu.Unlock()
 
 		return nil
@@ -352,16 +394,15 @@ func (c *Channel) credit(count uint32) error {
 
 func (c *Channel) Close() error {
 	c.mu.Lock()
-	if c.closeSent {
+	if c.closeSent || c.abandoned {
 		c.mu.Unlock()
 
 		return nil
 	}
 
 	if !c.opened {
-		// Abandon an outstanding open: a late OPEN_CONFIRMATION is answered with CLOSE.
-		c.closeSent = true
-		c.queue = nil
+		// Nothing to send yet; a late OPEN_CONFIRMATION is answered with CLOSE in Handle.
+		c.abandoned = true
 		c.signalLocked()
 		c.mu.Unlock()
 
@@ -378,16 +419,14 @@ func (c *Channel) Close() error {
 }
 
 func ChannelOpenSender(frame []byte) (uint32, error) {
-	if len(frame) < channelWordEnd || frame[0] != APF_CHANNEL_OPEN {
+	if len(frame) == 0 || frame[0] != APF_CHANNEL_OPEN {
 		return 0, io.ErrUnexpectedEOF
 	}
 
-	length := uint64(binary.BigEndian.Uint32(frame[1:channelWordEnd]))
-
-	offset := uint64(channelWordEnd) + length
-	if offset+4 > uint64(len(frame)) {
-		return 0, io.ErrUnexpectedEOF
+	length, err := frameWord(frame, 1)
+	if err != nil {
+		return 0, err
 	}
 
-	return binary.BigEndian.Uint32(frame[offset : offset+4]), nil
+	return frameWord(frame, 5+uint64(length))
 }

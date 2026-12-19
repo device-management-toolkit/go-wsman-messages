@@ -236,8 +236,10 @@ func (p *Processor) Process(data []byte, session *Session) bytes.Buffer {
 	case APF_DISCONNECT: // (1) Intel AMT wants to completely disconnect. Not sure when this happens.
 		log.Debug("received APF_DISCONNECT")
 
-		if handler, ok := p.handler.(DisconnectHandler); ok && len(data) >= channelWordEnd {
-			handler.OnDisconnect(binary.BigEndian.Uint32(data[1:channelWordEnd]))
+		if handler, ok := p.handler.(DisconnectHandler); ok {
+			if reason, err := frameWord(data, 1); err == nil {
+				handler.OnDisconnect(reason)
+			}
 		}
 	case APF_SERVICE_REQUEST: // (5)
 		log.Debug("received APF_SERVICE_REQUEST")
