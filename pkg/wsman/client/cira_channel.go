@@ -390,14 +390,17 @@ func (s *APFChannelStore) WriteToConnectionIfActive(senderChannel uint32, data [
 	}
 
 	channel.lifecycleMu.Lock()
-	defer channel.lifecycleMu.Unlock()
 
 	s.mu.Lock()
-	channel, stillRegistered := s.channels[senderChannel]
-	currentGeneration := s.connectionGeneration
+	active := s.channels[senderChannel] == channel &&
+		s.connectionGeneration == generation &&
+		channel.connectionGeneration == generation &&
+		!channel.IsClosed()
 	s.mu.Unlock()
 
-	if !stillRegistered || currentGeneration != generation || channel.connectionGeneration != generation || channel.IsClosed() {
+	channel.lifecycleMu.Unlock()
+
+	if !active {
 		return false, nil
 	}
 
