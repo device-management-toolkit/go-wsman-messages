@@ -85,7 +85,7 @@ func (c *CIRARedirectionTarget) Connect() error {
 	// Send APF_CHANNEL_OPEN for redirection port
 	openMsg := apf.ChannelOpenPort(int(channel.GetSenderChannel()), ciraRedirectionPort)
 
-	if err := c.writeIfCurrent(gen, openMsg.Bytes()); err != nil {
+	if err := c.writeIfCurrent(gen, channel.GetSenderChannel(), openMsg.Bytes()); err != nil {
 		c.manager.UnregisterAPFChannel(channel.GetSenderChannel())
 
 		if errors.Is(err, errRedirectionConnectAborted) {
@@ -166,7 +166,7 @@ func (c *CIRARedirectionTarget) writeActive(conn *redirectionConn, msg []byte) e
 }
 
 // writeIfCurrent writes msg only if no later Connect or CloseConnection has bumped gen.
-func (c *CIRARedirectionTarget) writeIfCurrent(gen uint64, msg []byte) error {
+func (c *CIRARedirectionTarget) writeIfCurrent(gen uint64, senderChannel uint32, msg []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 
@@ -176,6 +176,15 @@ func (c *CIRARedirectionTarget) writeIfCurrent(gen uint64, msg []byte) error {
 
 	if !current {
 		return errRedirectionConnectAborted
+	}
+
+	if writer, ok := c.manager.(CIRAChannelWriter); ok {
+		active, err := writer.WriteToConnectionIfActive(senderChannel, msg)
+		if !active {
+			return errRedirectionConnectAborted
+		}
+
+		return err
 	}
 
 	return c.manager.WriteToConnection(msg)
@@ -327,20 +336,19 @@ func (c *CIRARedirectionTarget) release(ch CIRAChannel) {
 
 	closeMsg := apf.BuildChannelCloseBytes(ch.GetRecipientChannel())
 
+	c.writeMu.Lock()
 	if writer, ok := c.manager.(CIRAChannelWriter); ok {
 		_, err := writer.WriteToConnectionIfActive(ch.GetSenderChannel(), closeMsg)
 		if err != nil {
 			logrus.Warnf("CIRA Redirection: failed to send channel close: %v", err)
 		}
 	} else {
-		c.writeMu.Lock()
 		err := c.manager.WriteToConnection(closeMsg)
-		c.writeMu.Unlock()
-
 		if err != nil {
 			logrus.Warnf("CIRA Redirection: failed to send channel close: %v", err)
 		}
 	}
+	c.writeMu.Unlock()
 
 	c.manager.UnregisterAPFChannel(ch.GetSenderChannel())
 }

@@ -77,8 +77,12 @@ type CIRAChannelWaitCanceler interface {
 }
 
 // CIRAChannelWriter optionally validates and writes for a registered channel.
-// The active check must serialize with UnregisterAPFChannel per channel;
-// network I/O must happen after both registry and lifecycle locks are released.
+// Manager wrappers must forward this method to the underlying manager; forwarding
+// only WriteToConnection leaves unregister races in Send and WINDOW_ADJUST unguarded.
+// Implementations must serialize the registration check with UnregisterAPFChannel and
+// must release registry and per-channel lifecycle locks before network I/O.
+// Managers that do not implement CIRAChannelWriter get write ordering only against
+// close frames initiated by CIRARedirectionTarget, not against peer or external teardown.
 type CIRAChannelWriter interface {
 	WriteToConnectionIfActive(senderChannel uint32, data []byte) (bool, error)
 }
