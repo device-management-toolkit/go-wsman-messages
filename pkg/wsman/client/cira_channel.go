@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+var errAPFChannelWaitCancelled = errors.New("channel wait cancelled")
+
 // APFChannel represents an active APF channel for CIRA connections.
 // It implements the CIRAChannel interface.
 type APFChannel struct {
@@ -22,6 +24,9 @@ type APFChannel struct {
 	OpenChan         chan error  // Signals channel open result
 	WindowChan       chan uint32 // Window adjust notifications
 	Closed           bool
+	done             chan struct{}
+	cancel           chan struct{}
+	cancelled        bool
 	mu               sync.Mutex
 }
 
@@ -32,6 +37,7 @@ func NewAPFChannel(senderChannel uint32) *APFChannel {
 		DataChan:      make(chan []byte, 100),
 		OpenChan:      make(chan error, 1),
 		WindowChan:    make(chan uint32, 10),
+		done:          make(chan struct{}),
 	}
 }
 
@@ -111,6 +117,8 @@ func (c *APFChannel) ReceiveData(timeout time.Duration) ([]byte, error) {
 		}
 
 		return data, nil
+	case <-c.cancelChan():
+		return nil, errAPFChannelWaitCancelled
 	case <-time.After(timeout):
 		return nil, errors.New("timeout waiting for data")
 	}
@@ -118,12 +126,78 @@ func (c *APFChannel) ReceiveData(timeout time.Duration) ([]byte, error) {
 
 // ReceiveWindowAdjust receives a window adjust notification with timeout.
 func (c *APFChannel) ReceiveWindowAdjust(timeout time.Duration) (uint32, error) {
+	c.mu.Lock()
+
+	if c.Closed {
+		c.mu.Unlock()
+
+		return 0, errors.New("channel closed")
+	}
+
+	done := c.doneChanLocked()
+	cancel := c.cancelChanLocked()
+	c.mu.Unlock()
+
 	select {
 	case bytes := <-c.WindowChan:
+		c.mu.Lock()
+		defer c.mu.Unlock()
+
+		if c.Closed {
+			return 0, errors.New("channel closed")
+		}
+
 		return bytes, nil
+	case <-done:
+		return 0, errors.New("channel closed")
+	case <-cancel:
+		return 0, errAPFChannelWaitCancelled
 	case <-time.After(timeout):
 		return 0, errors.New("timeout waiting for window adjust")
 	}
+}
+
+// cancelChan is created lazily so zero-value APFChannels remain usable.
+func (c *APFChannel) cancelChan() <-chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.cancelChanLocked()
+}
+
+func (c *APFChannel) cancelChanLocked() <-chan struct{} {
+	if c.cancel == nil {
+		c.cancel = make(chan struct{})
+	}
+
+	return c.cancel
+}
+
+// doneChanLocked initializes closure notification while c.mu is held.
+func (c *APFChannel) doneChanLocked() chan struct{} {
+	if c.done == nil {
+		c.done = make(chan struct{})
+	}
+
+	return c.done
+}
+
+// CancelWaits wakes pending ReceiveData and ReceiveWindowAdjust calls without
+// closing the channel; it is idempotent and implements CIRAChannelWaitCanceler.
+func (c *APFChannel) CancelWaits() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.cancelled {
+		return
+	}
+
+	if c.cancel == nil {
+		c.cancel = make(chan struct{})
+	}
+
+	c.cancelled = true
+	close(c.cancel)
 }
 
 // IsClosed returns true if the channel is closed.
@@ -144,20 +218,33 @@ func (c *APFChannel) SignalOpen(err error) {
 
 // SendData sends data to the channel's data buffer.
 func (c *APFChannel) SendData(data []byte) {
+	// Hold the lock across the non-blocking send so Close cannot close DataChan mid-send.
 	c.mu.Lock()
-	closed := c.Closed
-	c.mu.Unlock()
+	defer c.mu.Unlock()
 
-	if !closed {
-		select {
-		case c.DataChan <- data:
-		default:
-		}
+	if c.Closed {
+		return
+	}
+
+	select {
+	case c.DataChan <- data:
+	default:
 	}
 }
 
 // SendWindowAdjust sends a window adjust notification.
 func (c *APFChannel) SendWindowAdjust(bytes uint32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.Closed {
+		return
+	}
+
+	if c.WindowChan == nil {
+		c.WindowChan = make(chan uint32, 10)
+	}
+
 	select {
 	case c.WindowChan <- bytes:
 	default:
@@ -169,10 +256,18 @@ func (c *APFChannel) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if !c.Closed {
-		c.Closed = true
-		close(c.DataChan)
+	if c.Closed {
+		return
 	}
+
+	c.Closed = true
+
+	if c.DataChan == nil {
+		c.DataChan = make(chan []byte)
+	}
+
+	close(c.DataChan)
+	close(c.doneChanLocked())
 }
 
 // APFChannelStore manages APF channels for a CIRA connection.
@@ -248,6 +343,27 @@ func (s *APFChannelStore) WriteToConnection(data []byte) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
+	return s.writeLocked(data)
+}
+
+// WriteToConnectionIfActive validates channel registration and writes atomically
+// with UnregisterAPFChannel, which also takes s.mu and closes the channel.
+func (s *APFChannelStore) WriteToConnectionIfActive(senderChannel uint32, data []byte) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	channel, registered := s.channels[senderChannel]
+	if !registered || channel.IsClosed() {
+		return false, nil
+	}
+
+	return true, s.writeLocked(data)
+}
+
+func (s *APFChannelStore) writeLocked(data []byte) error {
 	if err := s.conn.SetWriteDeadline(time.Now().Add(ciraTimeout)); err != nil {
 		return err
 	}

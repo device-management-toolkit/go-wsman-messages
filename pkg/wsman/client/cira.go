@@ -67,6 +67,22 @@ type CIRAChannel interface {
 	IsClosed() bool
 }
 
+// CIRAChannelWaitCanceler is an optional CIRAChannel extension for stopping
+// ReceiveData and ReceiveWindowAdjust waits. CancelWaits must wake current
+// waits and make subsequent waits on the same channel return promptly.
+// It must be idempotent, safe to call concurrently with any other method
+// (including manager teardown), and must not release manager-owned resources.
+type CIRAChannelWaitCanceler interface {
+	CancelWaits()
+}
+
+// CIRAChannelWriter optionally validates and writes for a registered channel
+// while holding the manager's shared write lock. The active check and write
+// must be atomic with UnregisterAPFChannel so peer teardown cannot race the write.
+type CIRAChannelWriter interface {
+	WriteToConnectionIfActive(senderChannel uint32, data []byte) (bool, error)
+}
+
 // CIRATransport implements http.RoundTripper for CIRA APF tunnels.
 // It routes HTTP requests through an APF (Application Protocol Forwarder)
 // connection to an AMT device.
