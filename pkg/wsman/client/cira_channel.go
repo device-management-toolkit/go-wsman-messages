@@ -114,13 +114,13 @@ func (c *APFChannel) WaitForOpen(timeout time.Duration) error {
 func (c *APFChannel) ReceiveData(timeout time.Duration) ([]byte, error) {
 	c.mu.Lock()
 
-	if c.Closed {
-		c.mu.Unlock()
-
-		return nil, errors.New("channel closed")
-	}
-
 	if c.DataChan == nil {
+		if c.Closed {
+			c.mu.Unlock()
+
+			return nil, errors.New("channel closed")
+		}
+
 		c.DataChan = make(chan []byte, 100)
 	}
 
