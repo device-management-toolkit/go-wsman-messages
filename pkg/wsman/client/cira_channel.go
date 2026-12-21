@@ -353,10 +353,15 @@ func (s *APFChannelStore) SetConnection(conn net.Conn) {
 	defer s.writeMu.Unlock()
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
+	channels := s.channels
+	s.channels = make(map[uint32]*APFChannel)
 	s.connectionGeneration++
 	s.conn = conn
+	s.mu.Unlock()
+
+	for _, ch := range channels {
+		ch.Close()
+	}
 }
 
 // WriteToConnection writes data to the underlying connection with serialized access.
