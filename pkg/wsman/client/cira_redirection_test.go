@@ -325,6 +325,55 @@ type nonComparableChannel struct {
 	_ []byte
 }
 
+func TestAPFChannelStoreRejectsWriteAfterSetConnection(t *testing.T) {
+	oldServer, oldPeer := net.Pipe()
+	defer oldServer.Close()
+	defer oldPeer.Close()
+
+	store := NewAPFChannelStore(oldServer)
+	channel := store.RegisterAPFChannel()
+
+	newServer, newPeer := net.Pipe()
+	defer newServer.Close()
+	defer newPeer.Close()
+
+	store.SetConnection(newServer)
+
+	active, err := store.WriteToConnectionIfActive(channel.GetSenderChannel(), []byte("late"))
+	require.NoError(t, err)
+	assert.False(t, active)
+}
+
+func TestAPFChannelStoreRegistryAccessibleDuringWrite(t *testing.T) {
+	server, peer := net.Pipe()
+	defer server.Close()
+	defer peer.Close()
+
+	store := NewAPFChannelStore(server)
+	channel := store.RegisterAPFChannel()
+	writeDone := make(chan error, 1)
+
+	go func() {
+		active, err := store.WriteToConnectionIfActive(channel.GetSenderChannel(), []byte("data"))
+		if !active && err == nil {
+			writeDone <- errors.New("channel became inactive")
+
+			return
+		}
+
+		writeDone <- err
+	}()
+
+	require.Eventually(t, func() bool {
+		return store.GetChannel(channel.GetSenderChannel()) == channel
+	}, testWait, time.Millisecond)
+
+	buf := make([]byte, 4)
+	_, err := peer.Read(buf)
+	require.NoError(t, err)
+	require.NoError(t, <-writeDone)
+}
+
 func TestAPFChannelStoreRejectsWriteAfterUnregister(t *testing.T) {
 	server, peer := net.Pipe()
 	defer server.Close()

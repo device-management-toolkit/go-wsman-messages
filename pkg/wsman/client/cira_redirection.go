@@ -319,14 +319,27 @@ func (c *CIRARedirectionTarget) teardown(conn *redirectionConn) {
 
 // release sends APF_CHANNEL_CLOSE for a confirmed channel, then unregisters it.
 func (c *CIRARedirectionTarget) release(ch CIRAChannel) {
+	if ch.GetRecipientChannel() == 0 {
+		c.manager.UnregisterAPFChannel(ch.GetSenderChannel())
+
+		return
+	}
+
 	closeMsg := apf.BuildChannelCloseBytes(ch.GetRecipientChannel())
 
-	c.writeMu.Lock()
-	err := c.manager.WriteToConnection(closeMsg)
-	c.writeMu.Unlock()
+	if writer, ok := c.manager.(CIRAChannelWriter); ok {
+		_, err := writer.WriteToConnectionIfActive(ch.GetSenderChannel(), closeMsg)
+		if err != nil {
+			logrus.Warnf("CIRA Redirection: failed to send channel close: %v", err)
+		}
+	} else {
+		c.writeMu.Lock()
+		err := c.manager.WriteToConnection(closeMsg)
+		c.writeMu.Unlock()
 
-	if err != nil {
-		logrus.Warnf("CIRA Redirection: failed to send channel close: %v", err)
+		if err != nil {
+			logrus.Warnf("CIRA Redirection: failed to send channel close: %v", err)
+		}
 	}
 
 	c.manager.UnregisterAPFChannel(ch.GetSenderChannel())

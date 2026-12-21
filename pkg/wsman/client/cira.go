@@ -76,9 +76,9 @@ type CIRAChannelWaitCanceler interface {
 	CancelWaits()
 }
 
-// CIRAChannelWriter optionally validates and writes for a registered channel
-// while holding the manager's shared write lock. The active check and write
-// must be atomic with UnregisterAPFChannel so peer teardown cannot race the write.
+// CIRAChannelWriter optionally validates and writes for a registered channel.
+// The active check must serialize with UnregisterAPFChannel per channel;
+// network I/O must happen after both registry and lifecycle locks are released.
 type CIRAChannelWriter interface {
 	WriteToConnectionIfActive(senderChannel uint32, data []byte) (bool, error)
 }
