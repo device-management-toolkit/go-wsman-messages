@@ -27,6 +27,18 @@ var ErrChannelOpenFailure = errors.New("error opening APF channel")
 // Processor handles APF protocol messages with optional callbacks.
 type Processor struct {
 	handler Handler
+	options ProcessorOptions
+}
+
+type ProcessorOptions struct {
+	RejectIncomingChannels bool
+}
+
+func NewProcessorWithOptions(handler Handler, options ProcessorOptions) *Processor {
+	processor := NewProcessor(handler)
+	processor.options = options
+
+	return processor
 }
 
 // NewProcessor creates a new Processor with the given handler.
@@ -184,6 +196,10 @@ func (p *Processor) Process(data []byte, session *Session) bytes.Buffer {
 
 	var dataToSend interface{}
 
+	if len(data) == 0 {
+		return bin_buf
+	}
+
 	switch data[0] {
 	case APF_KEEPALIVE_REQUEST:
 		log.Debug("received APF_KEEPALIVE_REQUEST")
@@ -211,8 +227,18 @@ func (p *Processor) Process(data []byte, session *Session) bytes.Buffer {
 		}
 	case APF_CHANNEL_OPEN: // (90) Sent by Intel AMT when a channel needs to be open from Intel AMT. This is not common, but WSMAN events are a good example of channel coming from AMT.
 		log.Debug("received APF_CHANNEL_OPEN")
+
+		if p.options.RejectIncomingChannels {
+			if sender, err := ChannelOpenSender(data); err == nil {
+				dataToSend = ChannelOpenReplyFailure(sender, OPEN_FAILURE_REASON_ADMINISTRATIVELY_PROHIBITED)
+			}
+		}
 	case APF_DISCONNECT: // (1) Intel AMT wants to completely disconnect. Not sure when this happens.
 		log.Debug("received APF_DISCONNECT")
+
+		if handler, ok := p.handler.(DisconnectHandler); ok && len(data) >= channelWordEnd {
+			handler.OnDisconnect(binary.BigEndian.Uint32(data[1:channelWordEnd]))
+		}
 	case APF_SERVICE_REQUEST: // (5)
 		log.Debug("received APF_SERVICE_REQUEST")
 
@@ -789,6 +815,10 @@ func ChannelOpen(senderChannel int) bytes.Buffer {
 }
 
 func ChannelOpenPort(senderChannel int, port uint32) bytes.Buffer {
+	return ChannelOpenPortWithWindow(senderChannel, port, LME_RX_WINDOW_SIZE)
+}
+
+func ChannelOpenPortWithWindow(senderChannel int, port, receiveWindow uint32) bytes.Buffer {
 	var channelType [15]byte
 
 	copy(channelType[:], []byte(APF_OPEN_CHANNEL_REQUEST_FORWARDED)[:15])
@@ -803,7 +833,7 @@ func ChannelOpenPort(senderChannel int, port uint32) bytes.Buffer {
 		ChannelType:               channelType,
 		SenderChannel:             uint32(senderChannel), // hmm
 		Reserved:                  0xFFFFFFFF,
-		InitialWindowSize:         LME_RX_WINDOW_SIZE,
+		InitialWindowSize:         receiveWindow,
 		ConnectedAddressLength:    3,
 		ConnectedAddress:          address,
 		ConnectedPort:             port,
